@@ -7,8 +7,8 @@
  *               through defined default settings or options provided at runtime.
  *
  * @author Thomas Kirsch
- * @version 3.1.0
- * @date 2026-11-13
+ * @version 3.1.1
+ * @date 2026-12-15
  * @license MIT
  * @requires "jQuery" ^3
  * @requires "Bootstrap" ^v5
@@ -684,9 +684,9 @@
     };
 
     $.bsCalendar = {
-        version: '3.1.0',
+        version: '3.1.1',
         about: {
-            version: '3.1.0',
+            version: '3.1.1',
             releaseDate: '2026-11-13',
             project: 'https://github.com/ThomasDev-de/bs-calendar/',
             issues: 'https://github.com/ThomasDev-de/bs-calendar/issues',
@@ -1962,7 +1962,7 @@
                 },
                 loading: false,
                 destroyed: false,
-                loadingHolidays: false,
+                pendingHolidays: null,
                 // Every instance must own its settings tree.  getDefaults() returns
                 // the mutable global defaults object, so using it directly would
                 // let normalizeSettings() leak changes between calendar instances.
@@ -2112,6 +2112,7 @@
                 case 'addAppointment':
                     methods.addAppointment(wrapper, params);
                     break;
+                case 'editApointment':
                 case 'editAppointment':
                     methods.editAppointment(wrapper, params);
                     break;
@@ -2215,6 +2216,9 @@
             }
 
             checkAndSetAppointments($wrapper, appointments).then(_cleanedAppointments => {
+                if (!isCalendarActive($wrapper, data)) {
+                    return;
+                }
                 void _cleanedAppointments;
                 const returnData = getAppointmentReturnData($wrapper, deletedAppointment);
                 buildAppointmentsForView($wrapper);
@@ -2241,6 +2245,7 @@
             }
 
             let found = false;
+            let invalid = false;
             const appointmentId = String(changes.recurringId || changes.id);
             const normalizedChanges = copyAppointment(changes);
             normalizedChanges.id = appointmentId;
@@ -2254,19 +2259,25 @@
                     found = true;
                     const updatedAppointment = $.extend(true, {}, appointment, normalizedChanges);
                     delete updatedAppointment.extras;
+                    if (!hasAppointmentDates(updatedAppointment)) {
+                        invalid = true;
+                    }
                     return updatedAppointment;
                 }
                 return copyAppointment(appointment);
             });
 
-            if (!found) {
+            if (!found || invalid) {
                 if (settings.debug) {
-                    log('editAppointment() could not find appointment with id:', appointmentId);
+                    log('editAppointment() requires an existing appointment and valid dates:', appointmentId);
                 }
                 return;
             }
 
             checkAndSetAppointments($wrapper, appointments).then(_cleanedAppointments => {
+                if (!isCalendarActive($wrapper, data)) {
+                    return;
+                }
                 const editedAppointment = _cleanedAppointments.find(item => hasAppointmentId(item) && String(item.id) === appointmentId) ||
                     getSourceAppointments($wrapper).find(item => hasAppointmentId(item) && String(item.id) === appointmentId);
                 const returnData = getAppointmentReturnData($wrapper, editedAppointment || normalizedChanges);
@@ -2285,9 +2296,9 @@
                 return;
             }
 
-            if (!appointment || typeof appointment !== 'object') {
+            if (!hasAppointmentDates(appointment)) {
                 if (settings.debug) {
-                    log('addAppointment() expects an appointment object.');
+                    log('addAppointment() expects an appointment with valid start and end dates.');
                 }
                 return;
             }
@@ -2298,6 +2309,9 @@
             appointments.push(copyAppointment(appointment));
 
             checkAndSetAppointments($wrapper, appointments).then(_cleanedAppointments => {
+                if (!isCalendarActive($wrapper, data)) {
+                    return;
+                }
                 const addedAppointment = _cleanedAppointments.find(item => hasAppointmentId(item) && String(item.id) === String(appointment.id)) ||
                     getSourceAppointments($wrapper).find(item => hasAppointmentId(item) && String(item.id) === String(appointment.id));
                 const returnData = getAppointmentReturnData($wrapper, addedAppointment || appointment);
@@ -2491,7 +2505,7 @@
             let changeSettings = false;
             let changeView = false;
             // Check if 'params' is an object.
-            if (typeof object === 'object') {
+            if (object && typeof object === 'object') {
                 // If 'params' contains 'url', update the 'url' in settings.
                 if (object.hasOwnProperty('url')) {
                     data.settings.url = object.url;
@@ -2500,7 +2514,7 @@
                 }
 
                 if (object.hasOwnProperty('view') && data.settings.views.includes(object.view) && viewBefore !== object.view) {
-                    data.settings.view = object.view;
+                    setView($wrapper, object.view);
                     changeView = true;
                     changeSettings = true;
                 }
@@ -2532,15 +2546,14 @@
             }
             data.destroyed = true;
             const settings = data.settings;
-            $(globalCalendarElements.infoModal).modal("hide");
+            const $infoModal = $(globalCalendarElements.infoModal);
+            if ($infoModal.attr('data-bs-calendar-wrapper-id') === $wrapper.attr('data-bs-calendar-id')) {
+                removeInfoWindowModal();
+            }
             methods.clear($wrapper);
 
             // Remove namespaced event handlers to avoid duplicate bindings on re-init
-            // Remove window handlers (resize, etc.) and body handlers registered in handleEvents()
             try {
-                $(window).off(namespace);
-                $("body").off(namespace);
-                $(document).off(namespace);
                 $wrapper.off(namespace);
                 // Defensive: also remove handlers that might have been bound without namespace
                 $wrapper.find('*').off();
@@ -2570,23 +2583,12 @@
             $wrapper.removeAttr('data-bs-calendar-id');
             $wrapper.empty();
 
-            // Ensure any info modal DOM node is removed (cleanup)
-            if ($(globalCalendarElements.infoModal).length) {
-                try {
-                    // Dispose bootstrap modal instance (Bootstrap 5)
-                    try {
-                        $(globalCalendarElements.infoModal).modal('dispose');
-                    } catch (ignore) {
-                        // fallback: ignore if dispose not available
-                    }
-                    $(globalCalendarElements.infoModal).remove();
-                } catch (e) {
-                    // ignore
-                }
-            }
             restoreWrapperState($wrapper);
             $wrapper.removeData("bsCalendar");
             if (getAllCalendarWrappers().length === 0) {
+                $(window).off('resize' + namespace);
+                $('body').off('.bsCalendarModal');
+                $(document).off(namespace);
                 globalEventsInitialized = false;
             }
             if (typeof callback === 'function') {
@@ -3231,7 +3233,7 @@
         if (appointment.task) {
             const textClass = appointment.task.checked ? 'text-decoration-line-through' : '';
             const overdueClass = appointment.task.isOverdue ? '' : '';
-            return `<div class="badge d-flex align-items-center flex-nowrap ${textClass} ${overdueClass}" style=""><i class="${extras.icon} me-1 task-toggle" style="cursor:pointer"></i> <span class="text-truncate">${escapeHtml(appointment.title)}</span></div>`;
+            return `<div class="badge d-flex align-items-center flex-nowrap ${textClass} ${overdueClass}" style=""><i class="${escapeHtml(extras.icon)} me-1 task-toggle" style="cursor:pointer"></i> <span class="text-truncate">${escapeHtml(appointment.title)}</span></div>`;
         }
         void extras;
         return `<small class="px-2">${escapeHtml(appointment.title)}</small>`;
@@ -3240,7 +3242,7 @@
     function formatterTimeline(appointment, extras) {
         if (appointment.task) {
             const textClass = appointment.task.checked ? 'text-decoration-line-through' : '';
-            return `<span class="d-flex align-items-center text-truncate small ${textClass}"><i class="${extras.icon} me-1 flex-shrink-0 task-toggle"></i><span class="text-truncate">${escapeHtml(appointment.title)}</span></span>`;
+            return `<span class="d-flex align-items-center text-truncate small ${textClass}"><i class="${escapeHtml(extras.icon)} me-1 flex-shrink-0 task-toggle"></i><span class="text-truncate">${escapeHtml(appointment.title)}</span></span>`;
         }
         return `<span class="d-block text-truncate small px-1">${escapeHtml(appointment.title)}</span>`;
     }
@@ -3260,7 +3262,7 @@
 
             return `
                     <div class="${classes.join(' ')}" style="background-color: ${extras.colors.backgroundColor}; background-image: ${extras.colors.backgroundImage}; color: ${extras.colors.color}">
-                        <i class="${extras.icon} me-1 task-toggle" style="cursor:pointer"></i>
+                        <i class="${escapeHtml(extras.icon)} me-1 task-toggle" style="cursor:pointer"></i>
                         <span class="text-nowrap d-inline-block text-truncate">${escapeHtml(appointment.title)}</span>
                     </div>
                 `;
@@ -3333,7 +3335,7 @@
         if (appointment.task) {
             const textClass = appointment.task.checked ? 'text-decoration-line-through' : '';
             const overdueClass = appointment.task.isOverdue ? '' : '';
-            return `<div class="badge d-flex align-items-center flex-nowrap ${textClass} ${overdueClass}" style="font-size: 10px;"><i class="${extras.icon} me-1 task-toggle" style="cursor:pointer"></i> <span class="text-truncate">${escapeHtml(appointment.title)}</span></div>`;
+            return `<div class="badge d-flex align-items-center flex-nowrap ${textClass} ${overdueClass}" style="font-size: 10px;"><i class="${escapeHtml(extras.icon)} me-1 task-toggle" style="cursor:pointer"></i> <span class="text-truncate">${escapeHtml(appointment.title)}</span></div>`;
         }
         void extras;
         return `<small class="px-2" style="font-size: 10px">${escapeHtml(appointment.title)}</small>`;
@@ -3352,7 +3354,7 @@
             const overdueClass = appointment.task.isOverdue ? '' : '';
             return `
                 <div class="d-flex align-items-center flex-nowrap ${textClass}" style="font-size: 12px; line-height: 18px; color: ${extras.colors.color}; height: 18px; overflow: hidden;">
-                    <i class="${extras.icon} me-1 task-toggle" style="cursor:pointer"></i>
+                    <i class="${escapeHtml(extras.icon)} me-1 task-toggle" style="cursor:pointer"></i>
                     <span class="text-nowrap d-inline-block text-truncate" style="flex: 1; min-width: 0;">${escapeHtml(appointment.title)}</span>
                 </div>
             `;
@@ -3363,7 +3365,7 @@
             minute: '2-digit'
         });
         const timeToShow = appointment.allDay ? '' : `<small class="me-1">${startTime}</small>`;
-        const icon = `<i class="${extras.icon} me-1"></i>`;
+        const icon = `<i class="${escapeHtml(extras.icon)} me-1"></i>`;
         const styles = [
             'font-size: 12px',
             'line-height: 18px',
@@ -3391,7 +3393,7 @@
             ? (t.allDay || $.bsCalendar.getTranslation(extras.locale, 'allDay') || 'All day')
             : [startTime, endTime].filter(Boolean).join(' - ');
         const icon = extras.icon
-            ? `<i class="${extras.icon} ${isTask ? 'task-toggle' : ''} flex-shrink-0" style="${isTask ? 'cursor:pointer' : ''}"></i>`
+            ? `<i class="${escapeHtml(extras.icon)} ${isTask ? 'task-toggle' : ''} flex-shrink-0" style="${isTask ? 'cursor:pointer' : ''}"></i>`
             : '';
         const titleClass = isDone ? 'text-decoration-line-through text-body-secondary' : 'text-body';
         const meta = [];
@@ -3431,7 +3433,7 @@
             ? (t.allDay || $.bsCalendar.getTranslation(extras.locale, 'allDay') || 'All day')
             : [startTime, endTime].filter(Boolean).join(' - ');
         const icon = extras.icon
-            ? `<i class="${extras.icon} ${isTask ? 'task-toggle' : ''} flex-shrink-0 mt-1" style="${isTask ? 'cursor:pointer' : ''}"></i>`
+            ? `<i class="${escapeHtml(extras.icon)} ${isTask ? 'task-toggle' : ''} flex-shrink-0 mt-1" style="${isTask ? 'cursor:pointer' : ''}"></i>`
             : '';
         const titleClass = isDone ? 'text-decoration-line-through text-body-secondary' : 'text-body';
 
@@ -3468,7 +3470,7 @@
             ? `<span>` + (t.allDay || $.bsCalendar.getTranslation(extras.locale, 'allDay') || 'All day') + `</span>`
             : `<span>${String(extras.start.time || '').slice(0, 5)}</span><span class="d-none d-lg-inline-block">-</span><span>${String(extras.end.time || '').slice(0, 5)}</span>`;
         const icon = extras.icon
-            ? `<i class="${extras.icon} ${isTask ? 'task-toggle' : ''} flex-shrink-0" style="${isTask ? 'cursor:pointer' : ''}"></i>`
+            ? `<i class="${escapeHtml(extras.icon)} ${isTask ? 'task-toggle' : ''} flex-shrink-0" style="${isTask ? 'cursor:pointer' : ''}"></i>`
             : '';
 
         const meta = [];
@@ -3675,18 +3677,8 @@
 
     function abortXhr(xhr) {
         try {
-            if (xhr) {
-                if (typeof xhr.abort === 'function') {
-                    // jqXHR or XHR-like
-                    xhr.abort();
-                } else if (xhr instanceof AbortController) {
-                    xhr.abort();
-                } else if (xhr.signal && typeof xhr.signal.aborted === 'boolean') {
-                    // nothing to do, already a fetch with signal; but try to call abort if controller stored
-                    if (typeof xhr.abort === 'function') {
-                        xhr.abort();
-                    }
-                }
+            if (typeof xhr?.abort === 'function') {
+                xhr.abort();
             }
             return true;
         } catch (e) {
@@ -4029,85 +4021,48 @@
      */
     async function checkAndSetAppointments($wrapper, appointments) {
         const data = getBsCalendarData($wrapper);
-        if (!data || data.destroyed) {
+        if (!isCalendarActive($wrapper, data)) {
             return [];
         }
-        const settings = data.settings;
 
-        // Return a Promise to manage asynchronous operations
-        return new Promise((resolve, reject) => {
-            // Check if the appointment array is valid, contains appointments, and is not empty
-            const hasAppointmentsAsArray = appointments && Array.isArray(appointments) && appointments.length > 0;
-            if (!hasAppointmentsAsArray) {
-                // If no valid appointments are provided, initialize an empty appointments array
-                appointments = [];
+        if (!Array.isArray(appointments) || !appointments.length) {
+            setSourceAppointments($wrapper, []);
+            setAppointments($wrapper, []);
+            return [];
+        }
 
-                // Store the empty appointments list in the wrapper's data attribute
-                setSourceAppointments($wrapper, appointments);
-                setAppointments($wrapper, appointments);
+        if (data.view === 'year') {
+            const summaries = appointments.filter(appointment =>
+                appointment?.date && !isNaN(Date.parse(appointment.date)) && parseInt(appointment.total, 10) > 0
+            ).map(appointment => ({...appointment, total: parseInt(appointment.total, 10)}));
+            setAppointmentExtras($wrapper, summaries);
+            setSourceAppointments($wrapper, summaries);
+            setAppointments($wrapper, summaries);
+            return summaries;
+        }
 
-                // Resolve the Promise with an empty list of appointments
-                resolve(appointments);
-                return resolve([]);
+        ensureAppointmentIds(appointments);
+        cleanAppointments($wrapper, appointments);
+        const expandedAppointments = expandRecurringAppointments($wrapper, appointments);
+        const sortAllDay = !getSearchMode($wrapper);
+        expandedAppointments.sort((a, b) => {
+            if (sortAllDay && Boolean(a.allDay) !== Boolean(b.allDay)) {
+                return a.allDay ? -1 : 1;
             }
-
-            const view = data.view;
-            if (view === 'year') {
-                const processedAppointments = appointments
-                    .filter(appointment => {
-                        // check whether `date` is available and is valid
-                        const isValidDate = appointment.hasOwnProperty('date') && !isNaN(Date.parse(appointment.date));
-                        // check whether `total` is present and is larger than 0
-                        const isValidTotal = appointment.hasOwnProperty('total') && parseInt(appointment.total) > 0;
-                        // only take over if both exams are successful
-                        return isValidDate && isValidTotal;
-                    })
-                    .map(appointment => {
-                        // Put the value of `total` on integer (if necessary)
-                        appointment.total = parseInt(appointment.total + "");
-                        return appointment;
-                    });
-                setAppointmentExtras($wrapper, processedAppointments);
-                setSourceAppointments($wrapper, processedAppointments);
-                setAppointments($wrapper, processedAppointments);
-                return resolve(processedAppointments);
-            }
-
-            // Check if the appointment array is valid, contains appointments, and is not empty
-            ensureAppointmentIds(appointments);
-            cleanAppointments($wrapper, appointments);
-            setSourceAppointments($wrapper, appointments);
-            appointments = expandRecurringAppointments($wrapper, appointments);
-
-            // Determine if the system is in search mode to adjust sorting behavior
-            const inSearchMode = getSearchMode($wrapper);
-
-            // Sort the appointments based on their start time
-            // If not in search mode, use ascending order
-            sortAppointmentByStart(appointments, !inSearchMode)
-                .then(_sortedAppointments => {
-                    void _sortedAppointments;
-                    // Calculate additional details for appointments (e.g.  duration, custom flags)
-                    setAppointmentExtras($wrapper, appointments);
-
-                    // Store the processed appointments inside the wrapper's data attribute
-                    setAppointments($wrapper, appointments);
-
-                    // Resolve the Promise successfully with the processed appointments
-                    resolve(appointments);
-                })
-                .catch(error => {
-                    if (settings.debug) {
-                        // Log errors during the sorting or processing of appointments
-                        console.error("Error processing appointments:", error);
-                    }
-
-                    // Reject the Promise if an error occurs
-                    reject(error);
-                });
+            return new Date(a.start) - new Date(b.start);
         });
+        setSourceAppointments($wrapper, appointments);
+        setAppointmentExtras($wrapper, expandedAppointments);
+        setAppointments($wrapper, expandedAppointments);
+        return expandedAppointments;
     }
 
+
+    function hasAppointmentDates(appointment) {
+        return typeof appointment?.start === 'string' && typeof appointment.end === 'string' &&
+            Number.isFinite($.bsCalendar.utils.parseDateInput(appointment.start).getTime()) &&
+            Number.isFinite($.bsCalendar.utils.parseDateInput(appointment.end).getTime());
+    }
 
     /**
      * Cleans and normalizes a list of appointments by applying validation and formatting based on the provided wrapper settings.
@@ -4399,42 +4354,6 @@
             frequency: String(rule.frequency || rule.freq || '').trim().toLowerCase() || null,
             interval: Number(rule.interval) || 1
         };
-    }
-
-    /**
-     * Sorts a list of appointments by their start date and optionally prioritizes all-day events.
-     *
-     * @param {Array} appointments - The array of appointment objects to be sorted. Each object should contain `start` (date) and optionally `allDay` (boolean) properties.
-     * @param {boolean} [sortAllDay=true] - A flag to indicate whether all-day appointments should be prioritized at the beginning of the list.
-     * @return {Promise<Array>} A Promise that resolves to the sorted array of appointments.
-     */
-    async function sortAppointmentByStart(appointments, sortAllDay = true) {
-        if (!appointments || !Array.isArray(appointments) || appointments.length === 0) {
-            return [];
-        }
-        return new Promise((resolve, reject) => {
-            try {
-                // sort the dates
-                appointments.sort((a, b) => {
-                    if (sortAllDay) {
-                        // all-day dates first
-                        if (a.allDay && !b.allDay) {
-                            return -1;
-                        }
-                        if (!a.allDay && b.allDay) {
-                            return 1;
-                        }
-                    }
-
-                    // sort within the same category by start date
-                    return new Date(a.start) - new Date(b.start);
-                });
-
-                resolve(appointments); // Give back the sorted array
-            } catch (error) {
-                reject(error); // If an error occurs, the promise was rejected
-            }
-        });
     }
 
     /**
@@ -6036,7 +5955,8 @@
                         const pointX = Number.isFinite(point.x) ? point.x : e.clientX;
                         const elementAtPointer = document.elementFromPoint(e.clientX, e.clientY);
                         const $targetTrack = $(elementAtPointer).closest('[data-timeline-track]');
-                        const $track = $targetTrack.length ? $targetTrack : dragState.$track;
+                        const sameCalendar = $targetTrack.closest(globalCalendarElements.wrapper).is(dragState.$wrapper);
+                        const $track = sameCalendar ? $targetTrack : dragState.$track;
                         const trackRect = $track[0].getBoundingClientRect();
                         const rangeMinutes = (settings.hourSlots.end - settings.hourSlots.start) * 60;
                         const percentage = Math.max(0, Math.min(1, (pointX - trackRect.left) / trackRect.width));
@@ -6055,7 +5975,6 @@
                         const previewEnd = buildDateTimeByMinutes(dragState.$wrapper, String($track.attr('data-date-local')), endMinutes);
                         const canWork = isAvailabilityRuleRangeAllowed(dragState.$wrapper, previewStart, previewEnd) &&
                             isAppointmentDurationAllowed(dragState.$wrapper, previewStart, previewEnd);
-                        const previousTrack = dragState.$track;
                         dragState.$track = $track;
                         dragState.dateLocal = String($track.attr('data-date-local'));
                         dragState.currentStartMinutes = startMinutes;
@@ -6136,10 +6055,12 @@
                     if (globalDragState.moveDragState.timeline) {
                         const dragState = globalDragState.moveDragState;
                         const settings = getSettings(dragState.$wrapper);
+                        const $previousTrack = dragState.$track;
                         const pointX = Number.isFinite(point.x) ? point.x : e.clientX;
                         const elementAtPointer = document.elementFromPoint(e.clientX, e.clientY);
                         const $targetTrack = $(elementAtPointer).closest('[data-timeline-track]');
-                        const $track = $targetTrack.length ? $targetTrack : dragState.$track;
+                        const sameCalendar = $targetTrack.closest(globalCalendarElements.wrapper).is(dragState.$wrapper);
+                        const $track = sameCalendar ? $targetTrack : dragState.$track;
                         const trackRect = $track[0].getBoundingClientRect();
                         const rangeMinutes = (settings.hourSlots.end - settings.hourSlots.start) * 60;
                         const snap = getSnapMinutes(dragState.$wrapper);
@@ -6190,8 +6111,8 @@
                             tempStart,
                             tempEnd
                         );
-                        if (!previousTrack.is($track)) {
-                            relayoutTimelineTrack(previousTrack);
+                        if (!$previousTrack.is($track)) {
+                            relayoutTimelineTrack($previousTrack);
                         }
                         setInteractionCursor(canWork);
                         if (dragState.$timeDisplay) {
@@ -6563,7 +6484,8 @@
             });
 
         $('body')
-            .on('click' + namespace, globalCalendarElements.infoModal + ' [data-duplicate]', function (e) {
+            .off('.bsCalendarModal')
+            .on('click' + namespace + '.bsCalendarModal', globalCalendarElements.infoModal + ' [data-duplicate]', function (e) {
                 e.preventDefault();
                 const modal = $(globalCalendarElements.infoModal);
                 const wrapperId = modal.attr('data-bs-calendar-wrapper-id');
@@ -6573,7 +6495,7 @@
                 trigger(wrapper, 'duplicate', returnData.appointment, returnData.extras);
                 removeInfoWindowModal();
             })
-            .on('click' + namespace, globalCalendarElements.infoModal + ' [data-edit]', function (e) {
+            .on('click' + namespace + '.bsCalendarModal', globalCalendarElements.infoModal + ' [data-edit]', function (e) {
                 e.preventDefault();
                 const modal = $(globalCalendarElements.infoModal);
                 const wrapperId = modal.attr('data-bs-calendar-wrapper-id');
@@ -6583,7 +6505,7 @@
                 trigger(wrapper, 'edit', returnData.appointment, returnData.extras);
                 removeInfoWindowModal();
             })
-            .on('click' + namespace, globalCalendarElements.infoModal + ' [data-remove]', function (e) {
+            .on('click' + namespace + '.bsCalendarModal', globalCalendarElements.infoModal + ' [data-remove]', function (e) {
                 e.preventDefault();
                 const modal = $(globalCalendarElements.infoModal);
                 const wrapperId = modal.attr('data-bs-calendar-wrapper-id');
@@ -6593,7 +6515,7 @@
                 trigger(wrapper, 'delete', returnData.appointment, returnData.extras);
                 removeInfoWindowModal();
             })
-            .on('click' + namespace, globalCalendarElements.infoModal + ' [data-task-option-status]', function (e) {
+            .on('click' + namespace + '.bsCalendarModal', globalCalendarElements.infoModal + ' [data-task-option-status]', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
                 const $this = $(this);
@@ -6610,7 +6532,7 @@
                 }
 
             })
-            .on('click' + namespace, function (e) {
+            .on('click' + namespace + '.bsCalendarModal', function (e) {
                 const $target = $(e.target);
                 const isInsideModal = $target.closest(globalCalendarElements.infoModal).length > 0; // checks for modal or child elements
                 const isTargetElement = $target.closest('[data-appointment]').length > 0; // checks for the target element with appointment data
@@ -6620,13 +6542,13 @@
                     removeInfoWindowModal();
                 }
             })
-            .on('hide.bs.modal', globalCalendarElements.infoModal, function () {
+            .on('hide.bs.modal.bsCalendarModal', globalCalendarElements.infoModal, function () {
                 const modal = $(globalCalendarElements.infoModal);
                 const wrapperId = modal.attr('data-bs-calendar-wrapper-id');
                 const wrapper = $(`.bs-calendar[data-bs-calendar-id="${wrapperId}"]`);
                 trigger(wrapper, 'hide-info-window');
             })
-            .on('hidden.bs.modal', globalCalendarElements.infoModal, function () {
+            .on('hidden.bs.modal.bsCalendarModal', globalCalendarElements.infoModal, function () {
                 // removes the modal completely after it has been closed
                 removeInfoWindowModal();
             });
@@ -8702,423 +8624,186 @@
      * Static rules are normalized immediately; URL and function sources receive the
      * same request data as the appointment source.
      *
-     * @param {jQuery} $wrapper - The calendar wrapper.
-     * @param {Object} requestData - The current view's request parameters.
-     * @return {Promise<Array>} A promise resolving to the normalized rules.
      */
-    function loadAvailabilityRules($wrapper, requestData) {
-        const data = getBsCalendarData($wrapper);
+    function loadAvailabilityRules(data, requestData, xhrs, isCurrent) {
         const source = data.settings.availabilityRules;
+        const remote = typeof source === 'function' || typeof source === 'string';
+        data.availabilityRules = remote ? [] : normalizeAvailabilityRules(source);
+        data.availabilityRulesReady = !remote;
 
-        if (
-            Array.isArray(source) ||
-            (source && typeof source === 'object') ||
-            source === null ||
-            source === undefined
-        ) {
-            data.availabilityRules = normalizeAvailabilityRules(source);
-            data.availabilityRulesReady = true;
-            setBsCalendarData($wrapper, data);
-            return Promise.resolve(data.availabilityRules);
+        if (!remote) {
+            return Promise.resolve();
         }
 
-        data.availabilityRulesReady = false;
-        data.availabilityRules = [];
-        setBsCalendarData($wrapper, data);
-
-        let request;
-        if (typeof source === 'function') {
-            request = Promise.resolve().then(() => source(requestData));
-        } else if (typeof source === 'string') {
-            request = $.ajax({
-                url: source,
-                method: 'GET',
-                contentType: 'application/json',
-                data: requestData,
-                dataType: 'json'
-            });
-            data.xhrs.availabilityRules = request;
-            setBsCalendarData($wrapper, data);
-        } else {
-            request = Promise.resolve([]);
-        }
-
-        return Promise.resolve(request).then(rules => {
-            const currentData = getBsCalendarData($wrapper);
-            currentData.availabilityRules = normalizeAvailabilityRules(rules);
-            currentData.availabilityRulesReady = true;
-            currentData.xhrs.availabilityRules = null;
-            setBsCalendarData($wrapper, currentData);
-            return currentData.availabilityRules;
-        }).catch(error => {
-            const currentData = getBsCalendarData($wrapper);
-            currentData.availabilityRules = [];
-            currentData.availabilityRulesReady = false;
-            currentData.xhrs.availabilityRules = null;
-            setBsCalendarData($wrapper, currentData);
-            throw error;
+        return requestCalendarSource(source, requestData, xhrs, 'availabilityRules', isCurrent).then(rules => {
+            if (isCurrent()) {
+                data.availabilityRules = normalizeAvailabilityRules(rules);
+                data.availabilityRulesReady = true;
+            }
         });
     }
 
-    function requestAppointments($wrapper, requestData, inSearchMode) {
-        const data = getBsCalendarData($wrapper);
-        const source = data.settings.url;
-
+    function requestCalendarSource(source, requestData, xhrs, key, isCurrent) {
         if (typeof source === 'function') {
-            return Promise.resolve().then(() => source(requestData));
+            return Promise.resolve().then(() => isCurrent() ? source(requestData) : undefined);
         }
 
-        if (typeof source === 'string') {
-            const request = $.ajax({
-                url: source,
-                method: 'GET',
-                contentType: 'application/json',
-                data: requestData
-            });
-            data.xhrs.appointments = request;
-            setBsCalendarData($wrapper, data);
-            return Promise.resolve(request);
-        }
-
-        return Promise.resolve(inSearchMode ? {rows: [], total: 0} : []);
+        const request = $.ajax({
+            url: source,
+            method: 'GET',
+            contentType: 'application/json',
+            dataType: 'json',
+            data: requestData
+        });
+        xhrs[key] = request;
+        return Promise.resolve(request);
     }
 
-    function renderLoadedAppointments($wrapper, response, inSearchMode) {
-        const data = getBsCalendarData($wrapper);
+    async function renderLoadedAppointments($wrapper, response, inSearchMode, isCurrent) {
         const appointments = inSearchMode ? response?.rows : response;
-
         if (!Array.isArray(appointments)) {
-            return Promise.reject(new TypeError('Appointment data must be an array.'));
+            throw new TypeError('Appointment data must be an array.');
         }
 
-        return checkAndSetAppointments($wrapper, appointments).then(cleanedAppointments => {
-            if (!isCalendarActive($wrapper, data)) {
-                return cleanedAppointments;
-            }
+        const data = getBsCalendarData($wrapper);
+        const validAppointments = data.view === 'year' ? appointments : appointments.filter(hasAppointmentDates);
+        const cleanedAppointments = await checkAndSetAppointments($wrapper, validAppointments);
+        if (!isCurrent()) {
+            return;
+        }
 
-            trigger($wrapper, 'after-load', cleanedAppointments);
-            if (inSearchMode) {
-                buildAppointmentsForSearch($wrapper, cleanedAppointments, response.total);
-            } else {
-                buildAppointmentsForView($wrapper);
-            }
-            return cleanedAppointments;
-        });
+        trigger($wrapper, 'after-load', cleanedAppointments);
+        if (!isCurrent()) {
+            return;
+        }
+
+        if (inSearchMode) {
+            buildAppointmentsForSearch($wrapper, cleanedAppointments, response.total);
+        } else {
+            buildAppointmentsForView($wrapper);
+        }
     }
 
-    /**
-     * Fetches appointments for the current calendar wrapper and rebuilds the
-     * appointment-related view state.
-     *
-     * The function supports both normal calendar loading and search mode. In normal
-     * mode, it builds the request data from the currently active calendar view and
-     * its visible date range. In search mode, it builds the request data from the
-     * current search value and pagination state.
-     *
-     * The appointment source can be provided either as:
-     *
-     * - a function that receives the request data and returns a Promise
-     * - a URL string that is called through AJAX
-     * - no remote source, in which case the calendar continues with an empty
-     *   appointment list
-     *
-     * Availability rules can be provided as static values, a URL, or a function.
-     * Remote rules receive the same request data and must finish loading before
-     * appointments are normalized and rendered.
-     *
-     * The function prevents duplicate concurrent loads for the same calendar
-     * wrapper by using a wrapper-specific loading flag. It also injects the active
-     * calendar IDs into every request and optionally allows user-defined query
-     * parameters to enrich the request data without overriding protected core keys.
-     *
-     * During the lifecycle, the function keeps the previous rendered appointments
-     * visible while the next async results are loading, triggers before-load and
-     * after-load events, shows and hides the calendar loader, stores cleaned
-     * appointments and availability rules, and rebuilds either the normal calendar
-     * view or the search result view.
-     *
-     * @param {jQuery} $wrapper
-     * The calendar wrapper whose appointments should be fetched and rendered.
-     *
-     * @returns {void}
-     * This function performs asynchronous loading and updates the calendar state
-     * and DOM as side effects.
-     */
-    function fetchAppointments($wrapper) {
-        const bsCalendarData = getBsCalendarData($wrapper);
-        const settings = bsCalendarData.settings;
-
-        /**
-         * Prevent concurrent appointment fetches for the same calendar wrapper.
-         *
-         * If a request is already running, the duplicate call is skipped. This
-         * prevents race conditions, duplicated rendering and unnecessary network
-         * traffic.
-         */
-        if (bsCalendarData.loading) {
-            if (settings && settings.debug) {
-                log("fetchAppointments: already loading for wrapper, skipping duplicate call");
-            }
-            return;
-        }
-
-        /**
-         * Mark this wrapper as loading and persist the updated calendar data.
-         */
-        bsCalendarData.loading = true;
-        setBsCalendarData($wrapper, bsCalendarData);
-
-        /**
-         * Indicates whether the loading workflow should be skipped.
-         *
-         * This is mainly used in search mode when the search input is empty.
-         */
-        let skipLoading = false;
-
-        /**
-         * Optional debug output for tracing fetch calls.
-         */
-        if (settings && settings.debug) {
-            try {
-                log(
-                    'fetchAppointments called for wrapper:',
-                    $wrapper.attr('data-bs-calendar-id') ||
-                    $wrapper.attr('id') ||
-                    $wrapper
-                );
-
-                /**
-                 * Optional stack trace for debugging repeated or unexpected calls.
-                 */
-                // log('Stack:', (new Error()).stack.split('\n').slice(2, 8).join('\n'));
-            } catch (e) {
-                /**
-                 * Ignore debug logging errors.
-                 *
-                 * Logging should never break the appointment loading workflow.
-                 */
-            }
-        }
-
-        /**
-         * Request payload that will be passed either to the function-based data
-         * source or to the AJAX request.
-         */
+    function buildAppointmentRequestData($wrapper, data, inSearchMode) {
+        const settings = data.settings;
         let requestData;
-
-        /**
-         * Determine whether the calendar is currently displaying search results
-         * instead of the normal view-based appointment range.
-         */
-        const inSearchMode = getSearchMode($wrapper);
-
-        /**
-         * Build the request payload depending on the current mode.
-         */
-        if (!inSearchMode) {
-            /**
-             * Normal calendar mode:
-             * Load appointments for the currently visible view range.
-             */
-            const view = bsCalendarData.view;
-            const requestView = view === 'monthCompact' ? 'month' : view;
-            const period = getStartAndEndDateByView($wrapper);
-
-            if (view === 'year') {
-                /**
-                 * Year view only needs the year number instead of a start/end range.
-                 */
-                requestData = {
-                    year: $.bsCalendar.utils.parseDateInput(period.date).getFullYear(),
-                    view: requestView,
-                    showTasks: bsCalendarData.showTasks
-                };
-            } else {
-                /**
-                 * Day, week, 4-day and month-like views use an explicit date range.
-                 */
-                requestData = {
-                    fromDate: period.start,
-                    toDate: period.end,
-                    view: requestView,
-                    showTasks: bsCalendarData.showTasks,
-                };
-            }
-        } else {
-            /**
-             * Search mode:
-             * Load appointments matching the current search input and pagination
-             * state.
-             */
-            const searchElement = getSearchElement($wrapper);
-            const search = searchElement?.val() ?? null;
-
-            /**
-             * If the search input is empty, skip remote loading and render an empty
-             * result state instead.
-             */
-            skipLoading = $.bsCalendar.utils.isValueEmpty(search);
-
+        if (inSearchMode) {
             requestData = {
-                ...bsCalendarData.searchPagination,
-                search: search
+                ...data.searchPagination,
+                search: getSearchElement($wrapper).val() ?? null
             };
-        }
-
-        /**
-         * Inject calendar IDs into every request. Normal views follow the calendar
-         * filters; compact month has no calendar filter, so it requests every
-         * configured calendar regardless of its active state.
-         */
-        const configuredCalendars = Array.isArray(settings.calendars) ? settings.calendars : [];
-        const calendarIds = bsCalendarData.view === 'monthCompact'
-            ? configuredCalendars.map(calendar => calendar.id)
-            : configuredCalendars
-                .filter(calendar => calendar.active === true)
-                .map(calendar => calendar.id);
-
-        /**
-         * Always attach calendarIds, even if the array is empty.
-         *
-         * This keeps the request shape stable for all transport types.
-         */
-        requestData.calendarIds = calendarIds;
-
-        /**
-         * Allow custom query parameters to enrich the request payload.
-         *
-         * settings.queryParams can add extra parameters dynamically. Core keys that
-         * define the calendar range or view are protected and cannot be overwritten.
-         */
-        if (typeof settings.queryParams === "function") {
-            if (settings.debug) {
-                log("Original requestData before queryParams:", requestData);
-            }
-
-            /**
-             * Call the user-provided query parameter callback with the current
-             * request data.
-             */
-            const queryParams = settings.queryParams(requestData);
-
-            /**
-             * Protect core request keys from accidental modification.
-             *
-             * These keys define the calendar's visible period and view mode and
-             * should remain controlled by the calendar itself.
-             */
-            const protectedKeys = new Set(["fromDate", "toDate", "year", "view"]);
-
-            if (queryParams && typeof queryParams === "object") {
-                Object.keys(queryParams).forEach(key => {
-                    if (protectedKeys.has(key)) {
-                        if (settings.debug) {
-                            log(
-                                `queryParams tried to override protected key "${key}" -> ignored. value:`,
-                                queryParams[key]
-                            );
-                        }
-                        return;
-                    }
-
-                    requestData[key] = queryParams[key];
-                });
+        } else {
+            const period = getStartAndEndDateByView($wrapper);
+            if (data.view === 'year') {
+                requestData = {year: $.bsCalendar.utils.parseDateInput(period.date).getFullYear(), view: 'year'};
             } else {
-                /**
-                 * Ignore invalid queryParams return values.
-                 */
-                if (settings.debug) {
-                    log("queryParams did not return an object, skipping merge:", queryParams);
-                }
-            }
-
-            if (settings.debug) {
-                log("Merged requestData after queryParams:", requestData);
+                const view = data.view === 'monthCompact' ? 'month' : data.view;
+                requestData = {fromDate: period.start, toDate: period.end, view};
             }
         }
 
-        /**
-         * Handle empty search input.
-         *
-         * In this case, no remote request is necessary. The calendar is updated
-         * with an empty appointment list and the normal rendering workflow is still
-         * executed so the UI stays consistent.
-         */
-        if (skipLoading) {
-            if (settings.debug) {
-                log('Skip loading appointments because search is empty');
+        requestData.showTasks = data.showTasks;
+        const calendars = Array.isArray(settings.calendars) ? settings.calendars : [];
+        requestData.calendarIds = calendars
+            .filter(calendar => data.view === 'monthCompact' || calendar.active === true)
+            .map(calendar => calendar.id);
+
+        if (typeof settings.queryParams === 'function') {
+            const queryParams = settings.queryParams({...requestData});
+            const protectedKeys = new Set(['fromDate', 'toDate', 'year', 'view']);
+            if (queryParams && typeof queryParams === 'object') {
+                Object.keys(queryParams).forEach(key => {
+                    if (!protectedKeys.has(key) && key !== '__proto__') {
+                        requestData[key] = queryParams[key];
+                    }
+                });
             }
+        }
+        return requestData;
+    }
 
-            checkAndSetAppointments($wrapper, []).then(_cleanedAppointments => {
-                if (!isCalendarActive($wrapper, bsCalendarData)) return;
-                trigger($wrapper, 'after-load', _cleanedAppointments);
-                void _cleanedAppointments;
-                buildAppointmentsForView($wrapper);
-            }).finally(() => {
-                /**
-                 * Clear the loading flag even when the empty search workflow fails.
-                 */
-                if (isCalendarActive($wrapper, bsCalendarData)) {
-                    bsCalendarData.loading = false;
-                    setBsCalendarData($wrapper, bsCalendarData);
-                }
-            });
-
+    async function fetchAppointments($wrapper) {
+        const data = getBsCalendarData($wrapper);
+        if (!isCalendarActive($wrapper, data)) {
             return;
         }
 
-        /**
-         * Notify listeners that appointment loading is about to start.
-         */
-        trigger($wrapper, 'before-load', requestData);
+        const previousXhrs = data.xhrs;
+        // The request handles also identify the current load, including function sources
+        // whose promises cannot be aborted.
+        const xhrs = {appointments: null, availabilityRules: null};
+        data.xhrs = xhrs;
+        data.loading = true;
+        const isCurrent = () => isCalendarActive($wrapper, data) && data.xhrs === xhrs;
+        const settings = data.settings;
 
-        const hasRemoteAppointmentSource = typeof settings.url === 'function' || typeof settings.url === 'string';
-        const hasRemoteAvailabilitySource =
-            typeof settings.availabilityRules === 'function' ||
-            typeof settings.availabilityRules === 'string';
-
-        if (hasRemoteAppointmentSource || hasRemoteAvailabilitySource) {
-            showBSCalendarLoader($wrapper);
-        }
-
-        if (settings.debug) {
-            if (hasRemoteAppointmentSource) {
-                log('Load appointments with query:', requestData);
+        try {
+            abortXhr(previousXhrs.appointments);
+            abortXhr(previousXhrs.availabilityRules);
+            if (!isCurrent()) {
+                return;
             }
-            if (hasRemoteAvailabilitySource) {
-                log('Load availability rules with query:', requestData);
+
+            const inSearchMode = getSearchMode($wrapper);
+            const emptySearch = inSearchMode && $.bsCalendar.utils.isValueEmpty(getSearchElement($wrapper).val());
+            const requestData = buildAppointmentRequestData($wrapper, data, inSearchMode);
+            if (!isCurrent()) {
+                return;
             }
-        }
+            const emptyResponse = inSearchMode ? {rows: [], total: 0} : [];
+            if (emptySearch) {
+                await renderLoadedAppointments($wrapper, emptyResponse, inSearchMode, isCurrent);
+                return;
+            }
 
-        const appointmentRequest = Promise.resolve().then(() =>
-            requestAppointments($wrapper, requestData, inSearchMode)
-        );
-        const availabilityRequest = loadAvailabilityRules($wrapper, requestData);
+            const initialAppointments = data.sourceAppointments;
+            trigger($wrapper, 'before-load', requestData);
+            if (!isCurrent()) {
+                return;
+            }
+            const source = settings.url;
+            const hasAppointmentSource = typeof source === 'function' || typeof source === 'string';
+            const hasAvailabilitySource = typeof settings.availabilityRules === 'function' ||
+                typeof settings.availabilityRules === 'string';
+            if (hasAppointmentSource || hasAvailabilitySource) {
+                showBSCalendarLoader($wrapper);
+            }
 
-        Promise.allSettled([appointmentRequest, availabilityRequest])
-            .then(results => {
-                const failedRequest = results.find(result => result.status === 'rejected');
-                if (failedRequest) {
-                    throw failedRequest.reason;
+            const appointmentRequest = Promise.resolve().then(() => {
+                if (hasAppointmentSource && isCurrent()) {
+                    return requestCalendarSource(source, requestData, xhrs, 'appointments', isCurrent);
                 }
-
-                return renderLoadedAppointments($wrapper, results[0].value, inSearchMode);
-            })
-            .catch(error => {
-                if (settings.debug) {
-                    log('Error loading calendar data:', error);
-                }
-            })
-            .finally(() => {
-                const currentData = getBsCalendarData($wrapper);
-                currentData.xhrs.appointments = null;
-                currentData.xhrs.availabilityRules = null;
-                hideBSCalendarLoader($wrapper);
-                if (isCalendarActive($wrapper, currentData)) {
-                    currentData.loading = false;
-                    setBsCalendarData($wrapper, currentData);
+                return emptyResponse;
+            });
+            const availabilityRequest = Promise.resolve().then(() => {
+                if (isCurrent()) {
+                    return loadAvailabilityRules(data, requestData, xhrs, isCurrent);
                 }
             });
+            const results = await Promise.allSettled([appointmentRequest, availabilityRequest]);
+            if (!isCurrent()) {
+                return;
+            }
+            const failedRequest = results.find(result => result.status === 'rejected');
+            if (failedRequest) {
+                throw failedRequest.reason;
+            }
+            // An empty local load must not erase changes made while it was pending.
+            const localChanges = !hasAppointmentSource && !inSearchMode && data.sourceAppointments !== initialAppointments;
+            const response = localChanges ? getSourceAppointments($wrapper) : results[0].value;
+            await renderLoadedAppointments($wrapper, response, inSearchMode, isCurrent);
+        } catch (error) {
+            if (isCurrent() && settings.debug) {
+                log('Error loading calendar data:', error);
+            }
+        } finally {
+            if (isCurrent()) {
+                xhrs.appointments = null;
+                xhrs.availabilityRules = null;
+                data.loading = false;
+                hideBSCalendarLoader($wrapper);
+            }
+        }
     }
 
     /**
@@ -12052,148 +11737,72 @@
      * @param {jQuery} $wrapper - The calendar wrapper element where holidays should be displayed.
      * @return {void} This function does not return a value. It fetches and renders holidays on the given wrapper element.
      */
-    function loadHolidays($wrapper) {
+    async function loadHolidays($wrapper) {
         const data = getBsCalendarData($wrapper);
-        // Reentrancy-Guard: verhindert doppeltes Laden innerhalb eines Build-Zyklus
-        if (data.loadingHolidays) {
+        const settings = data.settings;
+        const source = settings.holidays;
+
+        if ($.bsCalendar.utils.isValueEmpty(source) || (typeof source !== 'function' && typeof source !== 'object')) {
+            data.pendingHolidays = null;
+            data.holidays = [];
+            if (data.view === 'monthCompact') {
+                renderMonthCompactAgenda($wrapper, data.appointments);
+            }
             return;
         }
-        data.loadingHolidays = true;
-        setBsCalendarData($wrapper, data);
 
-        const settings = data.settings;
-        const period = getStartAndEndDateByView($wrapper);
-        const locale = $.bsCalendar.utils.getLanguageAndCountry(settings.locale);
-        let federalState = null;
+        const {start, end} = getStartAndEndDateByView($wrapper);
+        const {country, language} = $.bsCalendar.utils.getLanguageAndCountry(settings.locale);
+        const pending = data.pendingHolidays;
+        if (pending && pending.start === start && pending.end === end &&
+            pending.source === source && pending.locale === settings.locale) {
+            return;
+        }
 
-        if (typeof settings.holidays === 'object' && !$.bsCalendar.utils.isValueEmpty(settings.holidays)) {
-            let countryIsoCode;
-            let languageIsoCode;
+        const request = {start, end, source, locale: settings.locale};
+        data.pendingHolidays = request;
+        const isCurrent = () => isCalendarActive($wrapper, data) && data.pendingHolidays === request;
 
-            if (settings.holidays.hasOwnProperty('country') && !$.bsCalendar.utils.isValueEmpty(settings.holidays.country)) {
-                countryIsoCode = settings.holidays.country.toUpperCase();
+        try {
+            let holidays;
+            if (typeof source === 'function') {
+                holidays = await source(start, end, country, language, null);
             } else {
-                countryIsoCode = locale.country;
-            }
-
-            if (settings.holidays.hasOwnProperty('language') && !$.bsCalendar.utils.isValueEmpty(settings.holidays.language)) {
-                languageIsoCode = settings.holidays.language.toUpperCase();
-            } else {
-                languageIsoCode = locale.language;
-            }
-
-            if (settings.holidays.hasOwnProperty('federalState') && !$.bsCalendar.utils.isValueEmpty(settings.holidays.federalState)) {
-                federalState = settings.holidays.federalState.toUpperCase();
-            }
-
-            if (settings.debug) {
-                log('Load public holidays with params:', {
-                    country: countryIsoCode,
-                    language: languageIsoCode,
-                    period: period,
-                    federalState: federalState
-                });
-            }
-
-            const promises = [];
-
-            // Public holidays
-            promises.push(
-                $.bsCalendar.utils.openHolidayApi.getPublicHolidays(
-                    countryIsoCode, federalState, languageIsoCode, period.start, period.end
-                ).then(response => {
-                    if (settings.debug) {
-                        log('Received public holidays:', response);
-                    }
-                    return response.map(holiday => ({
-                        startDate: holiday.startDate,
-                        endDate: holiday.endDate,
-                        title: holiday.name[0]?.text
-                    }));
-                })
-            );
-
-            // School holidays (optional)
-            if (federalState !== null) {
-                if (settings.debug) {
-                    log('Load school holidays with params:', {
-                        country: countryIsoCode,
-                        language: languageIsoCode,
-                        period: period,
-                        federalState: federalState
-                    });
+                const {openHolidayApi: api, isValueEmpty} = $.bsCalendar.utils;
+                const countryCode = isValueEmpty(source.country) ? country : source.country.toUpperCase();
+                const languageCode = isValueEmpty(source.language) ? language : source.language.toUpperCase();
+                const federalState = isValueEmpty(source.federalState) ? null : source.federalState.toUpperCase();
+                const requests = [api.getPublicHolidays(countryCode, federalState, languageCode, start, end)];
+                if (federalState !== null) {
+                    requests.push(api.getSchoolHolidays(countryCode, federalState, start, end));
                 }
-                promises.push(
-                    $.bsCalendar.utils.openHolidayApi.getSchoolHolidays(
-                        countryIsoCode, federalState, period.start, period.end
-                    ).then(response => {
-                        if (settings.debug) {
-                            log('Received school holidays:', response);
-                        }
-                        return response.map(holiday => ({
-                            startDate: holiday.startDate,
-                            endDate: holiday.endDate,
-                            title: holiday.name[0]?.text
-                        }));
-                    })
-                );
+
+                const results = await Promise.all(requests);
+                const unique = new Map();
+                results.flat().forEach(holiday => {
+                    const title = holiday.name[0]?.text;
+                    const key = [holiday.startDate, holiday.endDate, title].join('|');
+                    if (!unique.has(key)) {
+                        unique.set(key, {startDate: holiday.startDate, endDate: holiday.endDate, title});
+                    }
+                });
+                holidays = [...unique.values()];
             }
 
-            Promise.all(promises)
-                .then(results => {
-                    // flatten
-                    const all = [].concat.apply([], results);
-
-                    // dedupe nach (startDate|endDate|title)
-                    const seen = new Set();
-                    const unique = all.filter(h => {
-                        const key = [h.startDate, h.endDate, h.title].join('|');
-                        if (seen.has(key)) return false;
-                        seen.add(key);
-                        return true;
-                    });
-
-                    if (settings.debug) {
-                        log('Draw unique holidays:', unique);
-                    }
-                    drawHolidays($wrapper, unique);
-                })
-                .finally(() => {
-                    data.loadingHolidays = false;
-                    setBsCalendarData($wrapper, data);
-                });
-
-        } else if (typeof settings.holidays === 'function') {
-            if (settings.debug) {
-                log('Load custom function holidays with params:', {
-                    start: period.start,
-                    end: period.end,
-                    country: locale.country,
-                    language: locale.language,
-                    federalState: federalState
-                });
-                log('Make sure a promise is returned!');
-            }
-            Promise.resolve(
-                settings.holidays(period.start, period.end, locale.country, locale.language, federalState)
-            )
-                .then(holidays => {
-                    if (settings.debug) {
-                        log('Received custom holidays:', holidays);
-                    }
+            // The view can change before its appointment load starts a new holiday request.
+            if (isCurrent() && !data.searchMode && data.view !== 'agenda') {
+                const period = getStartAndEndDateByView($wrapper);
+                if (period.start === start && period.end === end) {
                     drawHolidays($wrapper, holidays);
-                })
-                .finally(() => {
-                    data.loadingHolidays = false;
-                    setBsCalendarData($wrapper, data);
-                });
-        } else {
-            // nothing to load → clean up flag
-            data.holidays = [];
-            data.loadingHolidays = false;
-            setBsCalendarData($wrapper, data);
-            if (getView($wrapper) === 'monthCompact') {
-                renderMonthCompactAgenda($wrapper, data.appointments);
+                }
+            }
+        } catch (error) {
+            if (isCurrent() && settings.debug) {
+                log('Error loading holidays:', error);
+            }
+        } finally {
+            if (isCurrent()) {
+                data.pendingHolidays = null;
             }
         }
     }
@@ -14412,7 +14021,7 @@
 
         const html = await settings.formatter.window(returnData.appointment, returnData.extras);
 
-        if (typeof shouldShow === 'function' && !shouldShow()) {
+        if (!isCalendarActive($wrapper, data) || (typeof shouldShow === 'function' && !shouldShow())) {
             return;
         }
 
@@ -14438,8 +14047,6 @@
 
             $modal = $(globalCalendarElements.infoModal);
 
-            $modal.attr('data-bs-calendar-wrapper-id', $wrapper.attr('data-bs-calendar-id'));
-
             $modal.modal({
                 backdrop: false,
                 keyboard: true
@@ -14448,6 +14055,7 @@
             $modal.find('.modal-appointment-content').html(html);
         }
 
+        $modal.attr('data-bs-calendar-wrapper-id', $wrapper.attr('data-bs-calendar-id'));
         $modal.data('appointment', appointment);
         $modal.data('target', $targetElement);
 

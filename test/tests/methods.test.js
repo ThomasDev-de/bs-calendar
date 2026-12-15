@@ -159,11 +159,20 @@ QUnit.module('Plugin — Methods', function (hooks) {
             });
         });
 
-        QUnit.test('updates url when passed as option', function (assert) {
-            $('#cal').bsCalendar('refresh', { url: '/api/test' });
-            awaitFetch(assert, function () {
+        QUnit.test('updates url when passed as option', async function (assert) {
+            const originalAjax = $.ajax;
+            try {
+                $.ajax = function (options) {
+                    assert.strictEqual(options.url, '/api/test');
+                    return $.Deferred().resolve([]).promise();
+                };
+                const loaded = new Promise(resolve => $('#cal').one('after-load.bs.calendar', resolve));
+                $('#cal').bsCalendar('refresh', {url: '/api/test'});
+                await loaded;
                 assert.strictEqual($('#cal').data('bsCalendar').settings.url, '/api/test');
-            });
+            } finally {
+                $.ajax = originalAjax;
+            }
         });
     });
 

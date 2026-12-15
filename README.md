@@ -1,142 +1,148 @@
-# Bootstrap Calendar Plugin
+# bs-calendar
 
-![Version](https://img.shields.io/badge/version-3.1.0-blue)
-![jQuery](https://img.shields.io/badge/jQuery-v3.x-orange)
-![Bootstrap](https://img.shields.io/badge/Bootstrap-v5-blueviolet)
-![License](https://img.shields.io/badge/license-MIT-green)
+Add appointment scheduling and task tracking to your Bootstrap 5 app with a ready-to-use jQuery calendar.
 
-`bs-calendar` is a jQuery plugin for Bootstrap 5 calendars with `day`, `timeline`, `4day`, `week`, `workweek`, `month`, `monthCompact`, `agenda`, and `year` views. It supports remote
-appointment and availability rule loading, calendar filters, search, holidays, custom formatting, drag-create, drag-move, tasks, and local
-appointment add/edit/delete methods.
+**[Try the online demo](https://github.webcito.de/?plugin=bs-calendar)** · [Quick start](#quick-start) · [API reference](#api-reference) · [Changelog](changelog.md)
 
-As of version 2, Bootstrap 4 is no longer supported. Use version `^1` for Bootstrap 4 projects.
+[![bs-calendar 3.1.1](https://img.shields.io/badge/version-3.1.1-blue)](changelog.md#version-311)
+![Bootstrap 5](https://img.shields.io/badge/Bootstrap-5-blueviolet)
+![jQuery 3](https://img.shields.io/badge/jQuery-3-orange)
+[![MIT license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-<table>
-<tbody>
-<tr>
-<td><img src="/demo/img/day.png" alt="Calendar Preview" width="200"></td>
-<td><img src="/demo/img/week.png" alt="Calendar Preview" width="200"></td>
-<td><img src="/demo/img/month.png" alt="Calendar Preview" width="200"></td>
-<td><img src="/demo/img/year.png" alt="Calendar Preview" width="200"></td>
-<td><img src="/demo/img/agenda.png" alt="Calendar Preview" width="200"></td>
-<td><img src="/demo/img/timeline.png" alt="Calendar Preview" width="200"></td>
-</tr>
-</tbody>
-</table>
+- **Nine calendar views** for anything from a single day to a year at a glance, including a workweek, timeline, and agenda.
+- **Drag and drop** to create, move, or resize appointments in supported views.
+- **Recurring appointments and tasks** with completion toggles, priorities, and due dates.
+- **Availability and duration rules** for bookable hours, blocked periods, and appointment lengths.
+- **Your own data** via an API, with calendar filters and appointment search.
+- **Custom presentation** with translated labels, local date formats, public holidays, and custom appointment templates.
 
-## Table of Contents
+![bs-calendar workweek view with colored appointments, calendar filters, and shaded unavailable hours](demo/img/readme-workweek.png)
 
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Quick Start](#quick-start)
-- [Run the Demo](#run-the-demo)
-- [Core Concepts](#core-concepts)
-- [Workweek View](#workweek-view)
-- [Compact Month View](#compact-month-view)
-- [Appointment Data](#appointment-data)
-- [Recurring Appointments](#recurring-appointments)
-- [Remote Data with `url`](#remote-data-with-url)
-- [Add, Edit, and Delete Workflow](#add-edit-and-delete-workflow)
-- [Options](#options)
-- [Availability Rules](#availability-rules)
-- [Events and Callbacks](#events-and-callbacks)
-- [Methods](#methods)
-- [Formatters](#formatters)
-- [Extras Object](#extras-object)
-- [Colors](#colors)
-- [Holidays](#holidays)
-- [Localization and Translations](#localization-and-translations)
-- [Utilities](#utilities)
-- [Repository Notes](#repository-notes)
-- [Completeness Check](#completeness-check)
+## Quick Start
 
-## Requirements
+Save this as `calendar.html` and open it in your browser. The workweek opens on May 4, 2026 with a sample appointment on Tuesday. The example uses CDN assets and sample data in the page.
 
-- jQuery `^3`
-- Bootstrap `^5` CSS and JavaScript bundle
-- Bootstrap Icons `^1`
-- PHP and Composer are only needed for running the local demo with the bundled `vendor/` dependencies.
+```html
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My calendar</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css">
+</head>
+<body>
+    <main class="container py-4">
+        <div id="calendar"></div>
+    </main>
 
-No Node.js build step is required for normal usage. The browser-ready files are shipped in `dist/`.
+    <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/ThomasDev-de/bs-calendar@v3.1.1/dist/bs-calendar.min.js"></script>
+    <script>
+        $('#calendar').bsCalendar({
+            startDate: '2026-05-04',
+            startView: 'workweek',
+            views: ['workweek', 'month', 'agenda'],
+            storeState: false,
+            search: null,
+            hourSlots: {start: 8, end: 17},
+            url: () => Promise.resolve([
+                {
+                    id: 'kickoff',
+                    title: 'Project kickoff',
+                    start: '2026-05-05 10:00:00',
+                    end: '2026-05-05 11:00:00',
+                    color: 'primary'
+                }
+            ])
+        });
+    </script>
+</body>
+</html>
+```
 
 ## Installation
 
-Use CDN/script tags:
+The browser-ready bundle works with script tags. Load jQuery and the Bootstrap bundle before `bs-calendar.min.js`, as shown in the [quick start](#quick-start). Use the pinned CDN URL or serve `dist/bs-calendar.min.js` from your own app.
 
-```html
-
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.6/dist/css/bootstrap.min.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css">
-
-<div id="calendar"></div>
-
-<script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.6/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/ThomasDev-de/bs-calendar@3.1.0/dist/bs-calendar.min.js"></script>
-```
-
-Or install via Composer:
+### Composer
 
 ```bash
 composer require webcito/bs-calendar
 ```
 
-After Composer installation, include `vendor/webcito/bs-calendar/dist/bs-calendar.min.js` together with jQuery, Bootstrap, and Bootstrap
-Icons.
+Serve `vendor/webcito/bs-calendar/dist/bs-calendar.min.js` through your app's public asset directory and include it after jQuery and Bootstrap.
 
-## Quick Start
+## Requirements
 
-```html
+- jQuery 3.x
+- Bootstrap 5.x CSS and JavaScript bundle
+- Bootstrap Icons 1.x
 
-<div id="calendar"></div>
-
-<script>
-    $(function () {
-        $('#calendar').bsCalendar({
-            locale: 'de-DE',
-            startView: 'week',
-            startWeekOnSunday: false
-        });
-    });
-</script>
-```
-
-Load appointments from a function:
-
-```javascript
-$('#calendar').bsCalendar({
-    url(requestData) {
-        return fetch('/api/appointments?' + new URLSearchParams(requestData))
-            .then(response => response.json());
-    }
-});
-```
-
-Add, edit, and delete appointments locally:
-
-```javascript
-const appointment = {
-    title: 'New meeting',
-    start: '2026-05-08 10:00:00',
-    end: '2026-05-08 11:00:00'
-};
-
-$('#calendar').bsCalendar('addAppointment', appointment);
-$('#calendar').bsCalendar('editAppointment', {id: appointment.id, title: 'Updated meeting'});
-$('#calendar').bsCalendar('deleteAppointment', appointment.id);
-```
+The browser bundle works without a build step. Use bs-calendar 1.x for Bootstrap 4 projects.
 
 ## Run the Demo
 
+Run these commands from the repository directory to serve the [demo source](demo/index.html).
+
 ```bash
 composer install
-php -S localhost:8000 -t .
+php -S localhost:8000 router.php
 ```
 
-Open `http://localhost:8000/demo/index.html`.
+Open [http://localhost:8000/](http://localhost:8000/). The demo loads extra UI components from a CDN and shows how to add, edit, and delete appointments with a modal and an in-memory data store.
 
-The demo contains one calendar instance and shows a modal-based add/edit/delete flow using `addAppointment`, `editAppointment`, and
-`deleteAppointment`.
+## Connect Your Data
+
+Set `url` to your appointment endpoint and choose the views your endpoint supports.
+
+```javascript
+$('#calendar').bsCalendar({
+    url: '/api/appointments',
+    views: ['workweek', 'month', 'agenda'],
+    startView: 'workweek',
+    search: null
+});
+```
+
+These views send `fromDate` and `toDate` and expect a JSON array of appointments. Each appointment needs a `title`, `start`, and `end`. Give each record a stable `id` so your app can edit or delete it. Enable search or year view once your endpoint supports their [response formats](#remote-data-with-url).
+
+Your app handles saving. Use the [add, edit, and delete events](#add-edit-and-delete-workflow) to open a form or call your API, then call `$('#calendar').bsCalendar('refresh')` to reload saved data.
+
+## Calendar Views
+
+| View | Option | What it shows |
+| --- | --- | --- |
+| Day | `day` | An hourly grid for one day |
+| Four days | `4day` | Four consecutive days |
+| Week | `week` | A seven-day grid |
+| [Workweek](#workweek-view) | `workweek` | Monday through Friday |
+| Month | `month` | A full month grid with appointments |
+| [Compact month](#compact-month-view) | `monthCompact` | A compact grid with a list for the selected day. Enable it explicitly in `views`. |
+| Agenda | `agenda` | Appointments in a chronological list |
+| [Timeline](#timeline-view) | `timeline` | A horizontal day view with optional grouping by calendar, location, or another appointment field |
+| Year | `year` | A year at a glance with [daily counts](#remote-data-with-url) |
+
+<details>
+<summary>More calendar screenshots</summary>
+
+**Timeline grouped by calendar**
+
+![Horizontal day timeline with separate rows for client sessions and team time](demo/img/readme-timeline.png)
+
+**Compact month with a selected-day agenda**
+
+<img src="demo/img/readme-compact-month.png" alt="Compact month with appointment counts and the selected day's schedule" width="500">
+
+</details>
+
+## API Reference
+
+- **Data and scheduling** · [Appointment data](#appointment-data), [recurrence](#recurring-appointments), [tasks](#task-fields), [remote data](#remote-data-with-url), [availability](#availability-rules), [duration rules](#appointment-duration-rules)
+- **Configuration and events** · [Core concepts](#core-concepts), [options](#options), [click rounding](#click-to-add-time-rounding), [events and callbacks](#events-and-callbacks), [methods](#methods)
+- **Rendering and localization** · [Formatters](#formatters), [extras](#extras-object), [colors](#colors), [icons](#icons), [holidays](#holidays), [translations](#localization-and-translations), [utilities](#utilities)
 
 ## Core Concepts
 
@@ -144,8 +150,8 @@ The demo contains one calendar instance and shows a modal-based add/edit/delete 
 - `calendars` defines sidebar filters. Normal views send active calendar IDs as `calendarIds` in remote requests. `monthCompact` has no calendar filter and sends all configured calendar IDs.
 - `add.bs.calendar`, `edit.bs.calendar`, and `delete.bs.calendar` are intent events. They tell your application what the user wants; they do
   not save anything.
-- `addAppointment`, `editAppointment`, and `deleteAppointment` mutate only the currently loaded browser-side appointment list. For
-  backend-backed calendars, persist to your backend first or call `refresh` after saving.
+- `addAppointment`, `editAppointment`, and `deleteAppointment` mutate only the currently loaded browser-side appointment list. Save changes to your
+  backend first, then call `refresh` or apply the saved change locally.
 - `refresh` reloads data from `url`.
 - `render` re-renders already loaded data without calling `url`.
 - `year` view uses summary objects (`date`, `total`, optional `content`), not full appointment objects.
@@ -564,9 +570,12 @@ Function URL example:
 
 ```javascript
 $('#calendar').bsCalendar({
-    url(requestData) {
-        return fetch('/api/appointments?' + new URLSearchParams(requestData))
-            .then(response => response.json());
+    async url(requestData) {
+        const response = await fetch('/api/appointments?' + $.param(requestData));
+        if (!response.ok) {
+            throw new Error('Appointment request failed (' + response.status + ')');
+        }
+        return response.json();
     }
 });
 ```
@@ -698,6 +707,8 @@ the nearest valid rule boundary.
 For backend-backed calendars, save to your backend first and then either call `refresh` so the updated data is loaded from `url`, or call
 `addAppointment`, `editAppointment`, or `deleteAppointment` for an immediate local update and ensure the backend returns the same data on
 the next `refresh`.
+
+When chaining local changes to the same appointment, wait for the corresponding completion event before starting the next change. For example, listen for `added.bs.calendar` before editing the new appointment.
 
 ## Options
 
@@ -1565,50 +1576,10 @@ $.bsCalendar.utils.openHolidayApi.getSchoolHolidays('DE', 'BE', '2026-01-01', '2
 $.bsCalendar.utils.openHolidayApi.getPublicHolidays('DE', 'BE', 'DE', '2026-01-01', '2026-12-31');
 ```
 
-## Repository Notes
+## Development
 
-Key files:
+- [dist/bs-calendar.js](dist/bs-calendar.js) is the browser source. Regenerate [dist/bs-calendar.min.js](dist/bs-calendar.min.js) after changing it.
+- Use the [local demo](#run-the-demo) to exercise views, appointment editing, and drag behavior.
+- The [QUnit test page](test/index.html) uses the same Composer dependencies and loads QUnit from a CDN.
 
-```text
-.
-├── README.md
-├── changelog.md
-├── composer.json
-├── dist/
-│   ├── bs-calendar.js
-│   └── bs-calendar.min.js
-├── demo/
-    ├── index.html
-    └── img/
-└── test/
-    ├── index.html
-    └── tests/
-```
-
-Development notes:
-
-- No npm build is required.
-- `dist/bs-calendar.js` is the unminified browser source.
-- `dist/bs-calendar.min.js` should be regenerated after changes to `dist/bs-calendar.js`.
-- The demo expects Composer dependencies in `vendor/`.
-- The browser-based QUnit suite is loaded from `test/index.html` and also expects Composer dependencies in `vendor/`.
-
-Changelog and support:
-
-- [Changelog](changelog.md)
-- [Issues](https://github.com/ThomasDev-de/bs-calendar/issues)
-- [License](LICENSE)
-
-## Completeness Check
-
-This README is intended to cover the public surface of version `3.1.0`:
-
-- All `DEFAULTS` options from `dist/bs-calendar.js`
-- All public plugin methods in the method switch
-- All jQuery events emitted through `trigger()` and matching `on*` callback options
-- Appointment object fields, including task fields and generated `id` behavior
-- `url` and `availabilityRules` source types, request data, and response contracts
-- Formatter signatures
-- `extras` fields used by callbacks and formatters
-- Global `$.bsCalendar` API and utility helpers
-- Localization and custom translation handling
+[Changelog](changelog.md) · [Report an issue](https://github.com/ThomasDev-de/bs-calendar/issues) · [MIT license](LICENSE)

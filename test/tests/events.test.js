@@ -117,7 +117,7 @@ QUnit.module('Plugin — Events & Callbacks', function (hooks) {
         });
 
         // Simulate next-button click
-        $('#cal').find('[data-action="next"]').trigger('click');
+        $('#cal').find('[data-next]').first().trigger('click');
     });
 
     QUnit.test('fires "navigate-back.bs.calendar" when clicking prev', function (assert) {
@@ -131,7 +131,7 @@ QUnit.module('Plugin — Events & Callbacks', function (hooks) {
             done();
         });
 
-        $('#cal').find('[data-action="prev"]').trigger('click');
+        $('#cal').find('[data-prev]').first().trigger('click');
     });
 
     // ── all.bs.calendar ───────────────────────────────────────────────────────

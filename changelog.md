@@ -2,6 +2,7 @@
 
 - [Changelog for `bs-calendar.js`](#changelog-for-bs-calendarjs)
     * [**dev-main**](#dev-main)
+    * [**Version 3.1.1**](#version-311)
     * [**Version 3.1.0**](#version-310)
     * [**Version 3.0.0**](#version-300)
     * [**Version 2.5.4**](#version-254)
@@ -70,6 +71,19 @@
 ### dev-main
 
 _No unreleased changes._
+
+### Version 3.1.1
+
+2026-12-15
+
+#### Bugfixes
+
+- Keep appointment and availability data in sync with the current view when requests overlap. Ignore responses from destroyed instances and allow retries after request setup errors.
+- Keep holiday results aligned with navigation and handle failed holiday requests.
+- Keep local appointment changes made during loading, skip malformed appointment rows, and render appointment icon classes as attribute text.
+- Fix timeline dragging between rows and keep shared drag and modal controls working when another calendar is destroyed.
+- Honor the view passed to `refresh`, accept `refresh(null)`, and restore the documented `editApointment` alias.
+- Repair the browser test page and add regression coverage for these paths.
 
 ### Version 3.1.0
 

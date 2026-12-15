@@ -1,4 +1,4 @@
-QUnit.module('hourSlots.rules', function (hooks) {
+QUnit.module('Availability rules', function (hooks) {
 
     hooks.beforeEach(function () {
         $('#qunit-fixture').html('<div id="cal"></div>');
@@ -17,24 +17,22 @@ QUnit.module('hourSlots.rules', function (hooks) {
             startDate: '2026-06-15',
             hourSlots: {
                 start: 9,
-                end: 12,
-                rules: [
-                    {
-                        daysOfWeek: [1],
-                        startTime: '09:00',
-                        endTime: '12:00',
-                        mode: 'preferred',
-                        color: 'rgba(40, 120, 60, 0.3)'
-                    },
-                    {
-                        daysOfWeek: [1],
-                        startTime: '10:00',
-                        endTime: '11:00',
-                        mode: 'blocked',
-                        color: 'rgba(220, 53, 69, 0.6)'
-                    }
-                ]
-            }
+                end: 12
+            },
+            availabilityRules: [
+                {
+                    start: '2026-06-15 09:00:00',
+                    end: '2026-06-15 12:00:00',
+                    mode: 'preferred',
+                    color: 'rgba(40, 120, 60, 0.3)'
+                },
+                {
+                    start: '2026-06-15 10:00:00',
+                    end: '2026-06-15 11:00:00',
+                    mode: 'blocked',
+                    color: 'rgba(220, 53, 69, 0.6)'
+                }
+            ]
         });
 
         setTimeout(function () {
@@ -42,7 +40,7 @@ QUnit.module('hourSlots.rules', function (hooks) {
             const preferredSlot = $('#cal').find('[data-day-hour="9"]');
 
             assert.strictEqual(blockedSlot.css('background-color'), 'rgba(220, 53, 69, 0.6)', 'blocked color wins over earlier preferred color');
-            assert.strictEqual(blockedSlot.attr('data-hour-slot-rules-mode'), 'blocked', 'slot metadata uses the winning rule');
+            assert.strictEqual(blockedSlot.attr('data-availability-rules-mode'), 'blocked', 'slot metadata uses the winning rule');
             assert.strictEqual(preferredSlot.css('background-color'), 'rgba(40, 120, 60, 0.3)', 'non-overlapping preferred slot keeps preferred color');
             done();
         }, 0);

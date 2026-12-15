@@ -1,12 +1,12 @@
 QUnit.module('$.bsCalendar — Global API', function () {
 
-    QUnit.test('version is 2.5.4', function (assert) {
-        assert.strictEqual($.bsCalendar.version, '2.5.4');
+    QUnit.test('exports a semantic version', function (assert) {
+        assert.true(/^\d+\.\d+\.\d+$/.test($.bsCalendar.version));
     });
 
     QUnit.test('about has expected fields', function (assert) {
         const a = $.bsCalendar.about;
-        assert.strictEqual(a.version, '2.5.4');
+        assert.strictEqual(a.version, $.bsCalendar.version);
         assert.strictEqual(a.license, 'MIT');
         assert.ok(a.project.startsWith('https://'));
         assert.ok(a.issues.startsWith('https://'));
@@ -15,7 +15,7 @@ QUnit.module('$.bsCalendar — Global API', function () {
     QUnit.test('possibleViews contains all built-in views', function (assert) {
         const views = $.bsCalendar.possibleViews;
         assert.ok(Array.isArray(views));
-        ['agenda', 'day', '4day', 'week', 'month', 'year'].forEach(v =>
+        ['agenda', 'day', 'timeline', '4day', 'week', 'workweek', 'month', 'monthCompact', 'year'].forEach(v =>
             assert.ok(views.includes(v), `possibleViews includes "${v}"`)
         );
     });
