@@ -4,7 +4,7 @@ Add appointment scheduling and task tracking to your Bootstrap 5 app with a read
 
 **[Try the online demo](https://github.webcito.de/?plugin=bs-calendar)** · [Quick start](#quick-start) · [API reference](#api-reference) · [Changelog](changelog.md)
 
-[![bs-calendar 3.1.1](https://img.shields.io/badge/version-3.1.1-blue)](changelog.md#version-311)
+[![bs-calendar 3.2.0](https://img.shields.io/badge/version-3.2.0-blue)](changelog.md#version-320)
 ![Bootstrap 5](https://img.shields.io/badge/Bootstrap-5-blueviolet)
 ![jQuery 3](https://img.shields.io/badge/jQuery-3-orange)
 [![MIT license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
@@ -39,7 +39,7 @@ Save this as `calendar.html` and open it in your browser. The workweek opens on 
 
     <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/gh/ThomasDev-de/bs-calendar@v3.1.1/dist/bs-calendar.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/ThomasDev-de/bs-calendar@v3.2.0/dist/bs-calendar.min.js"></script>
     <script>
         $('#calendar').bsCalendar({
             startDate: '2026-05-04',
@@ -118,6 +118,7 @@ Your app handles saving. Use the [add, edit, and delete events](#add-edit-and-de
 | Day | `day` | An hourly grid for one day |
 | Four days | `4day` | Four consecutive days |
 | Week | `week` | A seven-day grid |
+| [Compact week](#compact-week-view) | `weekCompact` | A seven-day strip with an agenda for the selected day. Enable it explicitly in `views`. |
 | [Workweek](#workweek-view) | `workweek` | Monday through Friday |
 | Month | `month` | A full month grid with appointments |
 | [Compact month](#compact-month-view) | `monthCompact` | A compact grid with a list for the selected day. Enable it explicitly in `views`. |
@@ -147,7 +148,7 @@ Your app handles saving. Use the [add, edit, and delete events](#add-edit-and-de
 ## Core Concepts
 
 - `url` controls remote appointment loading. It can be `null`, a URL string, or a function returning a Promise.
-- `calendars` defines sidebar filters. Normal views send active calendar IDs as `calendarIds` in remote requests. `monthCompact` has no calendar filter and sends all configured calendar IDs.
+- `calendars` defines sidebar filters. Normal views send active calendar IDs as `calendarIds` in remote requests. `monthCompact` and `weekCompact` send all configured calendar IDs.
 - `add.bs.calendar`, `edit.bs.calendar`, and `delete.bs.calendar` are intent events. They tell your application what the user wants; they do
   not save anything.
 - `addAppointment`, `editAppointment`, and `deleteAppointment` mutate only the currently loaded browser-side appointment list. Save changes to your
@@ -175,6 +176,27 @@ $('#calendar').bsCalendar({
 
 The selected `startDate` determines which workweek is shown; the view aligns it to that week's Monday. The existing `week` view continues
 to show all seven days, while `4day` continues to show four consecutive days.
+
+## Compact Week View
+
+Enable `weekCompact` in `views`. The seven-day strip follows `startWeekOnSunday`, and the agenda below it shows
+appointments and holidays for the selected day. The header includes week navigation, a Today button, and a view
+selector when multiple views are enabled. The agenda shares the compact month layout, including the selected date
+and the empty state. With `showAddButton` enabled, the agenda's add button starts an appointment on the selected day.
+
+```javascript
+$('#calendar').bsCalendar({
+    locale: 'de-DE',
+    views: ['weekCompact', 'monthCompact'],
+    startView: 'weekCompact',
+    startWeekOnSunday: false
+});
+```
+
+Remote requests send `view: 'week'`, the seven visible dates as the inclusive `fromDate` and `toDate` range, and
+all configured calendar IDs. Use `formatter.weekCompact(appointment, extras)` to customize rows.
+`extras.weekCompact` contains the selected `date` and its `displayDate` segment. Use `translations.weekCompact`
+for the view label and `translations.searchNoResult` for the shared empty-state message.
 
 ## Compact Month View
 
@@ -212,7 +234,7 @@ requests keep `view: 'month'` for compatibility with existing month data endpoin
 
 ## Appointment Data
 
-For `day`, `timeline`, `4day`, `week`, `workweek`, `month`, `monthCompact`, `agenda`, and search results, appointments use this shape:
+For `day`, `timeline`, `4day`, `week`, `weekCompact`, `workweek`, `month`, `monthCompact`, `agenda`, and search results, appointments use this shape:
 
 ```json
 {
@@ -511,11 +533,12 @@ $('#calendar').bsCalendar({
 
 Remote data guidance:
 
-- For `day`, `timeline`, `4day`, `week`, `workweek`, `month`, `monthCompact`, and `agenda`, your `url` receives `fromDate` and `toDate`. Return recurring source appointments that
+- For `day`, `timeline`, `4day`, `week`, `weekCompact`, `workweek`, `month`, `monthCompact`, and `agenda`, your `url` receives `fromDate` and `toDate`. Return recurring source appointments that
   can have at least one occurrence in that range.
+- `weekCompact` sends `view: 'week'` and requests the seven visible dates.
 - `monthCompact` sends `view: 'month'` so existing month endpoints remain compatible.
 - `workweek` sends `view: 'workweek'` and requests the Monday-to-Friday date range.
-- `monthCompact` sends all configured `calendarIds`, regardless of the active states of the normal calendar filters.
+- `monthCompact` and `weekCompact` send all configured `calendarIds`, regardless of the active states of the normal calendar filters.
 - Do not filter recurring source appointments only by `start` date. A weekly source from January can still produce a June occurrence.
 - A practical server-side overlap check is: source `start <= toDate` and either no `until` or `until >= fromDate`. If you use `count`, your
   backend may need its own recurrence check for exact filtering.
@@ -584,7 +607,7 @@ Request data in normal appointment views:
 
 | View                           | Request fields                                           |
 |--------------------------------|----------------------------------------------------------|
-| `day`, `timeline`, `4day`, `week`, `workweek`, `month`, `monthCompact`, `agenda` | `fromDate`, `toDate`, `view`, `showTasks`, `calendarIds` |
+| `day`, `timeline`, `4day`, `week`, `weekCompact`, `workweek`, `month`, `monthCompact`, `agenda` | `fromDate`, `toDate`, `view`, `showTasks`, `calendarIds` |
 | `year`                         | `year`, `view`, `showTasks`, `calendarIds`               |
 
 Request data in search mode:
@@ -597,7 +620,7 @@ Request data in search mode:
 | `showTasks`   | Current task visibility state.                                                                  |
 | `calendarIds` | Active calendar IDs, always an array.                                                           |
 
-Normal response for `day`, `timeline`, `4day`, `week`, `workweek`, `month`, `monthCompact`, and `agenda`:
+Normal response for `day`, `timeline`, `4day`, `week`, `weekCompact`, `workweek`, `month`, `monthCompact`, and `agenda`:
 
 ```json
 [
@@ -704,6 +727,9 @@ proposed new range.
 `add.bs.calendar` or `edit.bs.calendar`. In day, week, workweek, 4-day, and timeline views, drag-create, drag-move, and drag-resize stop at
 the nearest valid rule boundary.
 
+The add button in the `monthCompact` and `weekCompact` agendas uses the selected date. If availability rules prevent an all-day appointment,
+the button proposes an available time on that day. If no valid time is available, the button does not emit an add event.
+
 For backend-backed calendars, save to your backend first and then either call `refresh` so the updated data is loaded from `url`, or call
 `addAppointment`, `editAppointment`, or `deleteAppointment` for an immediate local update and ensure the backend returns the same data on
 the next `refresh`.
@@ -737,11 +763,11 @@ later with `updateOptions`.
 | `search.limit`                | `number`                                      | `10`                                                       | Number of search results per page.                                                                                 |
 | `search.offset`               | `number`                                      | `0`                                                        | Initial search offset.                                                                                             |
 | `startDate`                   | `Date` or `string`                            | `new Date()`                                               | Initial reference date. String values are parsed during initialization.                                            |
-| `startView`                   | `string`                                      | `"month"`                                                  | Initial view. Allowed values: `day`, `timeline`, `4day`, `week`, `workweek`, `month`, `monthCompact`, `agenda`, `year`. Must be enabled in `views`. |
+| `startView`                   | `string`                                      | `"month"`                                                  | Initial view. Allowed values: `day`, `timeline`, `4day`, `week`, `weekCompact`, `workweek`, `month`, `monthCompact`, `agenda`, `year`. Must be enabled in `views`. |
 | `mainColor`                   | `string`                                      | `"primary"`                                                | Default color used by highlights, controls, and appointments.                                                      |
 | `views`                       | `array` or comma-separated `string`           | `["year", "month", "agenda", "week", "workweek", "4day", "day", "timeline"]` | Enabled views. Invalid entries are removed; duplicates are removed; empty result falls back to all possible views. |
 | `holidays`                    | `object` or `null`                            | `null`                                                     | OpenHolidays configuration. See [Holidays](#holidays).                                                             |
-| `showAddButton`               | `boolean`                                     | `true`                                                     | Shows the toolbar add button and the selected-day add button in `monthCompact`.                                    |
+| `showAddButton`               | `boolean`                                     | `true`                                                     | Shows the toolbar add button and the selected-day add buttons in `monthCompact` and `weekCompact`.                                    |
 | `draggable`                   | `boolean`                                     | `false`                                                    | Enables drag-create in day/timeline/week/workweek/4day view, drag-move in day/timeline/week/workweek/4day/month view, and drag-resize from timed appointment edges in day/timeline/week/workweek/4day view. Touch locks native scrolling while a drag gesture is pending or active. |
 | `draggableSnapMinutes`        | `number`                                      | `5`                                                        | Snap interval in minutes for drag-create/move/resize in day/timeline/week/workweek/4day view. Minimum is `1`.                        |
 | `clickSnapMode`               | `string`                                      | `'nearest'`                                                | Rounds pointer clicks for click-to-add in day/week/workweek/4day/timeline views to a 15-minute boundary: `'nearest'`, `'previous'` (round down), or `'next'` (round up). Exact quarter-hour boundaries stay unchanged. |
@@ -1029,6 +1055,7 @@ Calendar fields:
 | `workweek`           | `"Workweek"`             | Label for the Monday-to-Friday view.      |
 | `month`              | `"Month"`                | Label for the month view.                 |
 | `monthCompact`       | `"Compact month"`        | Label for the compact month view.         |
+| `weekCompact`        | `"Compact week"`         | Label for the compact week view.          |
 | `year`               | `"Year"`                 | Label for the year view.                  |
 | `agenda`             | `"Agenda"`               | Label for the agenda list view.           |
 | `allDay`             | `"All day"`              | Label for all-day appointments.           |
@@ -1051,6 +1078,7 @@ Calendar fields:
 | `workweek`          | `"bi bi-calendar-week"`        |
 | `month`             | `"bi bi-calendar-month"`       |
 | `monthCompact`      | `"bi bi-calendar2-week"`       |
+| `weekCompact`       | `"bi bi-calendar2-week"`       |
 | `today`             | `"bi bi-calendar-check"`       |
 | `year`              | `"bi bi-calendar4"`            |
 | `agenda`            | `"bi bi-list-ul"`              |
@@ -1221,6 +1249,7 @@ Formatter signatures:
 | `allDay`   | `(appointment, extras, view)` | HTML/string                      |
 | `month`    | `(appointment, extras)`       | HTML/string                      |
 | `monthCompact` | `(appointment, extras)`    | HTML/string                      |
+| `weekCompact`  | `(appointment, extras)`    | HTML/string                      |
 | `agenda`   | `(appointment, extras)`       | HTML/string                      |
 | `search`   | `(appointment, extras)`       | HTML/string                      |
 | `holiday`  | `(holiday, view)`             | HTML/string                      |
@@ -1406,6 +1435,7 @@ All built-in translation objects currently use these keys:
 | `workweek`           | `"Workweek"`             | Monday-to-Friday workweek view label.        |
 | `month`              | `"Month"`                | Month view label.                             |
 | `monthCompact`       | `"Compact month"`        | Compact month view label.                     |
+| `weekCompact`        | `"Compact week"`         | Compact week view label.                      |
 | `year`               | `"Year"`                 | Year view label.                              |
 | `agenda`             | `"Agenda"`               | Agenda list view label.                       |
 | `allDay`             | `"All day"`              | All-day appointment label.                     |

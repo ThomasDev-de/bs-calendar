@@ -112,6 +112,90 @@ QUnit.module('Calendar regressions', function (hooks) {
         assert.true($calendar.find('[data-day-hour]').length > 0);
     });
 
+    QUnit.test('compact week selects a day without reloading and navigates by full weeks', async function (assert) {
+        const requests = [];
+        const loaded = onLoad();
+        $calendar.bsCalendar({
+            locale: 'de-DE',
+            views: ['weekCompact', 'monthCompact'],
+            startView: 'weekCompact',
+            startDate: '2026-01-31',
+            startWeekOnSunday: true,
+            url(params) {
+                requests.push([params.view, params.fromDate, params.toDate]);
+                return Promise.resolve([appointment('Saturday appointment', '2026-01-31')]);
+            },
+            formatter: {
+                weekCompact(item, extras) {
+                    return item.title + ' ' + extras.weekCompact.displayDate.date;
+                }
+            }
+        });
+        await loaded;
+
+        const $days = $calendar.find('[data-week-compact-strip] button');
+        assert.strictEqual($days.length, 7);
+        assert.strictEqual($days.first().attr('data-compact-date'), '2026-01-25');
+        assert.strictEqual($days.last().attr('aria-pressed'), 'true');
+        assert.strictEqual($calendar.find('[data-appointment]').text(), 'Saturday appointment 2026-01-31');
+
+        $days.first().trigger('click');
+        assert.strictEqual($days.first().attr('aria-pressed'), 'true');
+        assert.strictEqual($calendar.find('[data-appointment]').length, 0);
+        const $agenda = $calendar.find('[data-week-compact-agenda]');
+        assert.true($agenda.find('h2').is(':visible'));
+        assert.true($agenda.find('h2').text().includes('25. Januar 2026'));
+        assert.strictEqual($agenda.find('.bi-calendar2-x').length, 1);
+        assert.true($agenda.text().includes('Keinen Termin gefunden'));
+
+        let addedDate;
+        $calendar.one('add.bs.calendar', (_event, entry) => {
+            addedDate = entry.start.date;
+        });
+        $agenda.find('[data-week-compact-add]').trigger('click');
+        assert.strictEqual(addedDate, '2026-01-25');
+        assert.deepEqual(requests, [['week', '2026-01-25', '2026-01-31']]);
+
+        const nextWeekLoaded = onLoad();
+        $calendar.find('[data-week-compact-strip]').parent().find('[data-next]').trigger('click');
+        await nextWeekLoaded;
+        assert.deepEqual(requests[1], ['week', '2026-02-01', '2026-02-07']);
+        assert.strictEqual($calendar.find('[data-week-compact-strip] [aria-pressed="true"]').attr('data-compact-date'), '2026-02-01');
+    });
+
+    for (const [view, addSelector] of [
+        ['monthCompact', '[data-month-compact-add]'],
+        ['weekCompact', '[data-week-compact-add]']
+    ]) {
+        QUnit.test(`${view} add uses an available time and respects a full-day block`, async function (assert) {
+            const added = [];
+            const loaded = onLoad();
+            $calendar.on('add.bs.calendar', (_event, entry) => added.push(entry));
+            $calendar.bsCalendar({
+                views: [view],
+                startView: view,
+                startDate: '2026-12-22',
+                availabilityRules: [
+                    {start: '2026-12-22 09:00:00', end: '2026-12-22 17:00:00', mode: 'available'},
+                    {start: '2026-12-23', end: '2026-12-23', mode: 'blocked'}
+                ]
+            });
+            await loaded;
+
+            const $add = $calendar.find(addSelector);
+            $add.trigger('click');
+            assert.deepEqual(added, [{
+                start: {date: '2026-12-22', time: '09:00'},
+                end: {date: '2026-12-22', time: '09:30'},
+                view
+            }]);
+
+            $calendar.find('[data-compact-date="2026-12-23"]').trigger('click');
+            $add.trigger('click');
+            assert.strictEqual(added.length, 1, 'a blocked day does not emit an add event');
+        });
+    }
+
     QUnit.test('queryParams cannot mutate the request range and a failed callback can be retried', async function (assert) {
         let attempts = 0;
         const loaded = onLoad();

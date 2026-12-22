@@ -2,6 +2,7 @@
 
 - [Changelog for `bs-calendar.js`](#changelog-for-bs-calendarjs)
     * [**dev-main**](#dev-main)
+    * [**Version 3.2.0**](#version-320)
     * [**Version 3.1.1**](#version-311)
     * [**Version 3.1.0**](#version-310)
     * [**Version 3.0.0**](#version-300)
@@ -71,6 +72,19 @@
 ### dev-main
 
 _No unreleased changes._
+
+### Version 3.2.0
+
+2026-12-22
+
+#### Features
+
+- Added the opt-in `weekCompact` view with a seven-day strip and a selected-day agenda that uses the compact month layout.
+- Added `formatter.weekCompact` for customizing appointment rows in the compact week agenda.
+
+#### Bugfixes
+
+- The selected-day add button in both compact views now proposes an available time when availability rules prevent an all-day appointment. Fully blocked days still prevent appointment creation.
 
 ### Version 3.1.1
 

@@ -7,8 +7,8 @@
  *               through defined default settings or options provided at runtime.
  *
  * @author Thomas Kirsch
- * @version 3.1.1
- * @date 2026-12-15
+ * @version 3.2.0
+ * @date 2026-12-22
  * @license MIT
  * @requires "jQuery" ^3
  * @requires "Bootstrap" ^v5
@@ -144,6 +144,7 @@
             week: 'Week',
             month: 'Month',
             monthCompact: 'Compact month',
+            weekCompact: 'Compact week',
             year: 'Year',
             agenda: 'Agenda',
             allDay: 'All day',
@@ -166,6 +167,7 @@
             week: 'Woche',
             month: 'Monat',
             monthCompact: 'Kompakter Monat',
+            weekCompact: 'Kompakte Woche',
             year: 'Jahr',
             agenda: 'Terminliste',
             allDay: 'Ganztägig',
@@ -684,10 +686,10 @@
     };
 
     $.bsCalendar = {
-        version: '3.1.1',
+        version: '3.2.0',
         about: {
-            version: '3.1.1',
-            releaseDate: '2026-11-13',
+            version: '3.2.0',
+            releaseDate: '2026-12-22',
             project: 'https://github.com/ThomasDev-de/bs-calendar/',
             issues: 'https://github.com/ThomasDev-de/bs-calendar/issues',
             releases: 'https://github.com/ThomasDev-de/bs-calendar/releases',
@@ -703,7 +705,7 @@
         getDefaults() {
             return this.DEFAULTS;
         },
-        possibleViews: ['agenda', '4day', 'day', 'timeline', 'week', 'workweek', 'month', 'monthCompact', 'year'],
+        possibleViews: ['agenda', '4day', 'day', 'timeline', 'week', 'weekCompact', 'workweek', 'month', 'monthCompact', 'year'],
         addTranslation(locale, translation) {
             const loc = locale.split('-')[0].toLowerCase();
 
@@ -738,7 +740,7 @@
                 offset: 0
             },
             startDate: new Date(),
-            startView: 'month', // agenda, day, timeline, week, workweek, month, monthCompact, year, 4day
+            startView: 'month', // agenda, day, timeline, week, weekCompact, workweek, month, monthCompact, year, 4day
             mainColor: 'primary',
             views: ['year', 'month', 'agenda', 'week', 'workweek', '4day', 'day', 'timeline'],
             holidays: null,
@@ -752,6 +754,7 @@
                 timeline: 'bi bi-bar-chart-steps',
                 '4day': 'bi bi-calendar-range',
                 week: 'bi bi-kanban',
+                weekCompact: 'bi bi-calendar2-week',
                 workweek: 'bi bi-calendar-week',
                 month: 'bi bi-calendar-month',
                 monthCompact: 'bi bi-calendar2-week',
@@ -783,6 +786,7 @@
                 allDay: formatterAllDay,
                 month: formatterMonth,
                 monthCompact: formatterMonthCompact,
+                weekCompact: formatterWeekCompact,
                 monthExpanded: formatterMonthExpanded,
                 agenda: formatterAgenda,
                 search: formatterSearch,
@@ -2466,7 +2470,7 @@
 
             // Clean up holiday styling in year and compact month views.
             $wrapper.find('.wc-holiday-marked').each(function () {
-                $(this).removeClass('text-secondary wc-holiday-marked');
+                $(this).removeClass('text-secondary text-decoration-underline wc-holiday-marked');
             });
 
             // Reset appointment count badges in year and compact month views.
@@ -3382,11 +3386,18 @@
     }
 
     function formatterMonthCompact(appointment, extras) {
+        return formatterCompactAgenda(appointment, extras, extras.monthCompact?.displayDate);
+    }
+
+    function formatterWeekCompact(appointment, extras) {
+        return formatterCompactAgenda(appointment, extras, extras.weekCompact?.displayDate);
+    }
+
+    function formatterCompactAgenda(appointment, extras, displayDate) {
         const t = $.bsCalendar.getTranslations(extras.locale);
         const isTask = !!appointment.task;
         const isDone = isTask && !!appointment.task.checked;
-        const displayDate = extras.monthCompact?.displayDate || {};
-        const times = displayDate.times || {};
+        const times = displayDate?.times || {};
         const startTime = String(times.start || extras.start?.time || '').slice(0, 5);
         const endTime = String(times.end || extras.end?.time || '').slice(0, 5);
         const timeText = appointment.allDay
@@ -4514,7 +4525,7 @@
             }
             settings.views.forEach(view => {
                 $('<li>', {
-                    html: `<a class="dropdown-item" data-view="${view}" href="#"><i class="${settings.icons[view]} me-2"></i> ${settings.translations[view]}</a>`
+                    html: `<a class="dropdown-item" data-view="${view}" href="#"><i class="${settings.icons[view]} me-2"></i> ${settings.translations[view] || $.bsCalendar.getTranslation(settings.locale, view)}</a>`
                 }).appendTo(dropDownView.find('ul'));
             });
 
@@ -4915,14 +4926,17 @@
         // done
     }
 
+    function isCompactView(view) {
+        return view === 'monthCompact' || view === 'weekCompact';
+    }
+
     function updateCalendarViewLayout($wrapper) {
         const data = getBsCalendarData($wrapper);
         if (!data) {
             return;
         }
 
-        const isCompactMonth = !data.searchMode && data.view === 'monthCompact';
-        const hidden = isCompactMonth;
+        const hidden = !data.searchMode && isCompactView(data.view);
 
         const $navigation = $wrapper.find('[data-bs-calendar-mobile-topnav], [data-bs-calendar-mobile-offcanvas], [data-bs-calendar-topbar-addons]')
             .add($wrapper.find('#' + data.elements.wrapperTopNavId + ', #' + data.elements.wrapperSearchNavId + ', #' + data.elements.wrapperSideNavId));
@@ -4937,8 +4951,8 @@
         });
 
         const $innerWrapper = $wrapper.find('[data-bs-calendar-inner-wrapper]');
-        $innerWrapper.toggleClass('gap-3', !isCompactMonth).toggleClass('gap-0', isCompactMonth);
-        $innerWrapper.toggleClass('pb-3', !isCompactMonth).toggleClass('pb-0', isCompactMonth);
+        $innerWrapper.toggleClass('gap-3', !hidden).toggleClass('gap-0', hidden);
+        $innerWrapper.toggleClass('pb-3', !hidden).toggleClass('pb-0', hidden);
 
         const $viewFrame = $wrapper.find('[data-bs-calendar-view-frame]');
         $viewFrame.toggleClass('bg-body-tertiary', true)
@@ -4950,7 +4964,7 @@
             .toggleClass('p-3', true)
             .toggleClass('p-lg-4', true)
             .toggleClass('p-0', false);
-        $wrapper.find('#' + data.elements.wrapperViewContainerId).toggleClass('overflow-auto', isCompactMonth);
+        $wrapper.find('#' + data.elements.wrapperViewContainerId).toggleClass('overflow-auto', hidden);
     }
 
     /**
@@ -5073,6 +5087,15 @@
                 el.attr('title', '');
                 break;
             }
+            case 'weekCompact': {
+                const {start, end} = getStartAndEndDateByView($wrapper);
+                const rangeStart = $.bsCalendar.utils.parseDateInput(start);
+                const rangeEnd = $.bsCalendar.utils.parseDateInput(end);
+                const format = new Intl.DateTimeFormat(settings.locale, {day: 'numeric', month: 'short'});
+                el.text(format.format(rangeStart) + ' – ' + format.format(rangeEnd));
+                el.removeAttr('data-iso-week').attr('title', '');
+                break;
+            }
             case 'week': {
                 // Use a short universal week label "W42" (widely recognized) for the visible text,
                 // keep ISO week in a data-attribute, and expose the localized date range in the title/tooltip.
@@ -5138,6 +5161,7 @@
                 newDate.setFullYear(newDate.getFullYear() - 1);
                 newDate.setDate(1);
                 break;
+            case 'weekCompact':
             case 'week':
                 newDate.setDate(newDate.getDate() - 7);
                 break;
@@ -5185,6 +5209,7 @@
                 newDate.setFullYear(newDate.getFullYear() + 1);
                 newDate.setDate(1);
                 break;
+            case 'weekCompact':
             case 'week':
                 newDate.setDate(newDate.getDate() + 7);
                 break;
@@ -7487,29 +7512,39 @@
                     return; // If in search mode, cancel directly
                 }
 
-                const isCompactMonthAdd = $(e.currentTarget).is('[data-month-compact-add]');
+                const isCompactAgendaAdd = $(e.currentTarget).is('[data-month-compact-add], [data-week-compact-add]');
                 const selectedDate = getDate($eventWrapper);
-                const period = isCompactMonthAdd
+                const period = isCompactAgendaAdd
                     ? {start: selectedDate, end: selectedDate}
                     : getStartAndEndDateByView($eventWrapper);
 
                 const start = $.bsCalendar.utils.parseDateInput(period.start);
                 const end = $.bsCalendar.utils.parseDateInput(period.end);
-                const dragExtras = getDragAppointmentExtras($eventWrapper, start, end, true);
-                if (!dragExtras.availability.canWork) {
+                let dragExtras = getDragAppointmentExtras($eventWrapper, start, end, true);
+                let allDay = true;
+
+                if (isCompactAgendaAdd && !dragExtras.availability.canWork) {
+                    const date = $.bsCalendar.utils.formatDateToDateString(selectedDate);
+                    const duration = getDefaultAppointmentCreateDurationMinutes($eventWrapper, 30);
+                    const slot = clampCreateMinutesToAvailabilityRules($eventWrapper, date, 0, duration, 1);
+                    if (slot.canWork) {
+                        dragExtras = getDragAppointmentExtras(
+                            $eventWrapper,
+                            buildDateTimeByMinutes($eventWrapper, date, slot.startMinutes),
+                            buildDateTimeByMinutes($eventWrapper, date, slot.endMinutes)
+                        );
+                        allDay = false;
+                    }
+                }
+
+                if (!dragExtras.availability.canWork || !dragExtras.appointmentRules.canWork) {
                     e.stopPropagation();
                     return;
                 }
 
                 const data = {
-                    start: {
-                        date: $.bsCalendar.utils.formatDateToDateString(period.start),
-                        time: null
-                    },
-                    end: {
-                        date: $.bsCalendar.utils.formatDateToDateString(period.end),
-                        time: null
-                    },
+                    start: {...dragExtras.start, time: allDay ? null : dragExtras.start.time},
+                    end: {...dragExtras.end, time: allDay ? null : dragExtras.end.time},
                     view: getView($eventWrapper)
                 };
                 trigger($eventWrapper, 'add', data, dragExtras);
@@ -7609,36 +7644,35 @@
                     buildByView($wrapper, viewBefore !== targetView);
                 }
             })
-            .off('click' + namespace, '[data-month-compact-date]')
-            .on('click' + namespace, '[data-month-compact-date]', function (e) {
+            .off('click' + namespace, '[data-compact-date]')
+            .on('click' + namespace, '[data-compact-date]', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
 
                 const data = getBsCalendarData($wrapper);
-                if (!data || data.view !== 'monthCompact') {
+                if (!data || !isCompactView(data.view)) {
                     return;
                 }
 
-                const date = $.bsCalendar.utils.parseDateInput($(e.currentTarget).attr('data-month-compact-date'));
+                const date = $.bsCalendar.utils.parseDateInput($(e.currentTarget).attr('data-compact-date'));
                 if (!date || isNaN(date.getTime())) {
                     return;
                 }
 
                 const oldDate = new Date(data.date);
-                const monthChanged = oldDate.getFullYear() !== date.getFullYear() || oldDate.getMonth() !== date.getMonth();
                 if (oldDate.toDateString() === date.toDateString()) {
                     return;
                 }
 
                 setDate($wrapper, date);
-                updateAboutDebugInfo($wrapper);
-                if (monthChanged) {
+                if (data.view === 'monthCompact' &&
+                    (oldDate.getFullYear() !== date.getFullYear() || oldDate.getMonth() !== date.getMonth())) {
                     buildByView($wrapper, false);
                     return;
                 }
 
-                updateMonthCompactSelection($wrapper);
-                renderMonthCompactAgenda($wrapper, data.appointments);
+                updateCompactSelection($wrapper);
+                renderCompactAgenda($wrapper, data.appointments);
             })
             .off('click' + namespace, '[data-date]')
             .on('click' + namespace, '[data-date]', function (e) {
@@ -8107,7 +8141,7 @@
      *
      * @param {string} view
      * The requested view name. Supported values are `day`, `timeline`, `4day`, `week`,
-     * `month`, `monthCompact`, `year` and `search`.
+     * `weekCompact`, `month`, `monthCompact`, `year` and `search`.
      *
      * @returns {void}
      * This function updates the calendar state and local storage as side effects.
@@ -8137,7 +8171,7 @@
          * Invalid view names fall back to "month" so the calendar always remains
          * in a known and renderable state.
          */
-        if (view !== 'search' && !['agenda', 'day', 'timeline', '4day', 'week', 'workweek', 'month', 'monthCompact', 'year'].includes(view)) {
+        if (view !== 'search' && !$.bsCalendar.possibleViews.includes(view)) {
             if (settings.debug) {
                 console.error(
                     'Invalid view type provided. Defaulting to month view.',
@@ -8389,7 +8423,7 @@
             const needsRebuild = renderState.view !== view ||
                 renderState.start !== period.start ||
                 renderState.end !== period.end ||
-                ((view === 'year' || view === 'monthCompact') && renderState.selectedDate !== currentSelectedDate) ||
+                ((view === 'year' || isCompactView(view)) && renderState.selectedDate !== currentSelectedDate) ||
                 (view === 'day' && renderState.dayViewMode !== data.dayViewMode) ||
                 (
                     (view === 'day' || view === 'timeline' || view === 'week' || view === 'workweek' || view === '4day') &&
@@ -8410,7 +8444,8 @@
                         break;
 
                     case 'monthCompact':
-                        buildMonthCompactView($wrapper);
+                    case 'weekCompact':
+                        buildCompactView($wrapper);
                         break;
 
                     case '4day':
@@ -8697,7 +8732,7 @@
             if (data.view === 'year') {
                 requestData = {year: $.bsCalendar.utils.parseDateInput(period.date).getFullYear(), view: 'year'};
             } else {
-                const view = data.view === 'monthCompact' ? 'month' : data.view;
+                const view = isCompactView(data.view) ? data.view.replace('Compact', '') : data.view;
                 requestData = {fromDate: period.start, toDate: period.end, view};
             }
         }
@@ -8705,7 +8740,7 @@
         requestData.showTasks = data.showTasks;
         const calendars = Array.isArray(settings.calendars) ? settings.calendars : [];
         requestData.calendarIds = calendars
-            .filter(calendar => data.view === 'monthCompact' || calendar.active === true)
+            .filter(calendar => isCompactView(data.view) || calendar.active === true)
             .map(calendar => calendar.id);
 
         if (typeof settings.queryParams === 'function') {
@@ -11609,7 +11644,8 @@
                 drawAppointmentsForMonth($wrapper, appointments);
                 break;
             case 'monthCompact':
-                drawAppointmentsForMonthCompact($wrapper, appointments);
+            case 'weekCompact':
+                drawAppointmentsForCompactView($wrapper, appointments);
                 break;
             case 'year':
                 drawAppointmentsForYear($wrapper, appointments);
@@ -11680,8 +11716,8 @@
 
         if (view === 'month') {
             selector = '[data-month-date]';
-        } else if (view === 'monthCompact') {
-            selector = '[data-month-compact-date]';
+        } else if (isCompactView(view)) {
+            selector = '[data-compact-date]';
         } else if (view === 'year') {
             selector = 'td[data-date]';
         } else if (view === 'agenda') {
@@ -11698,7 +11734,7 @@
             const $target = $(this);
             const date = $.bsCalendar.utils.parseDateInput(
                 $target.attr('data-month-date') ||
-                $target.attr('data-month-compact-date') ||
+                $target.attr('data-compact-date') ||
                 $target.attr('data-date-local') ||
                 $target.attr('data-date')
             );
@@ -11745,8 +11781,8 @@
         if ($.bsCalendar.utils.isValueEmpty(source) || (typeof source !== 'function' && typeof source !== 'object')) {
             data.pendingHolidays = null;
             data.holidays = [];
-            if (data.view === 'monthCompact') {
-                renderMonthCompactAgenda($wrapper, data.appointments);
+            if (isCompactView(data.view)) {
+                renderCompactAgenda($wrapper, data.appointments);
             }
             return;
         }
@@ -11827,7 +11863,7 @@
         const view = getView($wrapper);
         const isDayOrWeek = view === 'day' || view === 'week' || view === 'workweek' || view === '4day';
         const isMonth = view === 'month';
-        const isMonthCompact = view === 'monthCompact';
+        const compact = isCompactView(view);
         const isYear = view === 'year';
         holidays = Array.isArray(holidays) ? holidays : [];
         data.holidays = holidays;
@@ -11861,15 +11897,15 @@
                     container = $viewContainer.find(
                         `[data-month-date="${formattedDate}"] [data-role="day-wrapper"]`
                     );
-                } else if (isMonthCompact) {
-                    container = $viewContainer.find(`[data-month-compact-date="${formattedDate}"]`);
+                } else if (compact) {
+                    container = $viewContainer.find(`[data-compact-date="${formattedDate}"]`);
                 } else if (isYear) {
                     container = $viewContainer.find(`[data-date="${formattedDate}"]`);
                 }
 
                 // Add the holiday element to the container if it exists
                 if (container?.length) {
-                    if (!isYear && !isMonthCompact) {
+                    if (!isYear && !compact) {
                         // build a wrapper for a holiday element
                         if (container.is(':empty') && (view === 'day' || view === 'week' || view === 'workweek' || view === '4day')) {
                             container.addClass('pb-3');
@@ -11880,12 +11916,13 @@
                         }).prependTo(container);
                         $(settings.formatter.holiday(holiday, view)).appendTo($holidayWrapper);
                     } else {
-                        // Year and compact month views: mark the existing day instead of adding a separate marker
-                        const holidayDay = isMonthCompact
+                        // Mark the existing day in date overviews.
+                        const holidayDay = view === 'monthCompact'
                             ? container.find('[data-month-compact-day-number]').parent()
                             : container;
-                        holidayDay.addClass('text-secondary wc-holiday-marked');
-                        const tooltipTarget = isMonthCompact ? container : holidayDay;
+                        const holidayClass = view === 'weekCompact' ? 'text-decoration-underline' : 'text-secondary';
+                        holidayDay.addClass('wc-holiday-marked ' + holidayClass);
+                        const tooltipTarget = compact ? container : holidayDay;
                         tooltipTarget.attr('data-bs-calendar-tooltip', '1');
                         initBootstrapTooltip(tooltipTarget, {
                             title: holiday.title,
@@ -11897,8 +11934,8 @@
             }
         });
 
-        if (isMonthCompact) {
-            renderMonthCompactAgenda($wrapper, data.appointments);
+        if (compact) {
+            renderCompactAgenda($wrapper, data.appointments);
         }
     }
 
@@ -12037,6 +12074,14 @@
                         end: $.bsCalendar.utils.formatDateToDateString(endDate)
                     });
                 }
+                break;
+            }
+            case "weekCompact": {
+                const firstDay = settings.startWeekOnSunday ? 0 : 1;
+                const offset = (startDate.getDay() - firstDay + 7) % 7;
+                startDate.setDate(startDate.getDate() - offset);
+                endDate.setTime(startDate.getTime());
+                endDate.setDate(endDate.getDate() + 6);
                 break;
             }
             case "week": {
@@ -12370,15 +12415,16 @@
         }
     }
 
-    function buildMonthCompactView($wrapper) {
+    function buildCompactView($wrapper) {
         const data = getBsCalendarData($wrapper);
         const settings = data.settings;
         const selectedDate = new Date(data.date);
         const container = getViewContainer($wrapper).empty();
         const roundedClass = `rounded-${settings.rounded}`;
+        const isWeek = data.view === 'weekCompact';
         const calendarCard = $('<div>', {
             class: `d-flex flex-column align-items-center wc-year-month-container bs-calendar-border-style bg-body shadow-sm p-3 ${roundedClass} w-100 mx-auto`,
-            css: {maxWidth: '340px'}
+            css: {maxWidth: isWeek ? '520px' : '340px'}
         }).appendTo(container);
 
         const header = $('<div>', {
@@ -12416,7 +12462,7 @@
                 $('<li>').append(item).appendTo(menu);
             });
 
-            const viewLabel = settings.translations.monthCompact || $.bsCalendar.getTranslation(settings.locale, 'monthCompact');
+            const viewLabel = settings.translations[data.view] || $.bsCalendar.getTranslation(settings.locale, data.view);
             viewToggle.attr({'aria-label': viewLabel, title: viewLabel});
         }
 
@@ -12464,13 +12510,17 @@
             'aria-label': settings.translations.next || 'Next'
         }).html(`<i class="${settings.icons.next}"></i>`).appendTo(navigation);
 
-        const monthGrid = $('<div>').appendTo(calendarCard);
-        buildMonthSmallView($wrapper, selectedDate, monthGrid, false, true);
+        if (isWeek) {
+            buildCompactWeekStrip($wrapper, calendarCard);
+        } else {
+            const monthGrid = $('<div>').appendTo(calendarCard);
+            buildMonthSmallView($wrapper, selectedDate, monthGrid, false, true);
+        }
 
         const agenda = $('<section>', {
             class: `d-flex flex-column w-100 mx-auto mt-4 bg-body shadow-sm p-3 bs-calendar-border-style ${roundedClass}`,
             css: {maxWidth: '760px'},
-            'data-month-compact-agenda': true
+            [isWeek ? 'data-week-compact-agenda' : 'data-month-compact-agenda']: true
         }).appendTo(container);
         const $agendaHeader = $('<div>', {
             class: 'd-flex align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom'
@@ -12485,7 +12535,7 @@
                 class: `btn border-0 text-body shadow-none flex-shrink-0 ${roundedClass} bs-calendar-border-style`,
                 html: `<i class="${settings.icons.add}"></i>`,
                 'data-add-appointment': true,
-                'data-month-compact-add': true,
+                [isWeek ? 'data-week-compact-add' : 'data-month-compact-add']: true,
                 'aria-label': 'Add'
             }).appendTo($agendaHeader);
         }
@@ -12497,9 +12547,42 @@
             class: 'list-group list-group-flush',
             'data-month-compact-appointment-list': true
         }).appendTo(agenda);
+        if (isWeek) {
+            updateCompactSelection($wrapper);
+        }
     }
 
-    function getMonthCompactItems(appointments, dateString) {
+    function buildCompactWeekStrip($wrapper, $card) {
+        const {locale} = getSettings($wrapper);
+        const {start} = getStartAndEndDateByView($wrapper);
+        const date = $.bsCalendar.utils.parseDateInput(start);
+        const $strip = $('<div>', {
+            class: 'd-grid w-100 gap-1',
+            css: {gridTemplateColumns: 'repeat(7, minmax(0, 1fr))'},
+            'data-week-compact-strip': true
+        }).appendTo($card);
+
+        for (let day = 0; day < 7; day++) {
+            const dateString = $.bsCalendar.utils.formatDateToDateString(date);
+            const $button = $('<button>', {
+                type: 'button',
+                class: 'btn border-0 rounded-4 px-0 py-2 d-flex flex-column align-items-center gap-1 hover-bg-body-secondary',
+                'data-compact-date': dateString,
+                'aria-label': date.toLocaleDateString(locale, {dateStyle: 'full'})
+            }).appendTo($strip);
+            $('<small>', {
+                text: date.toLocaleDateString(locale, {weekday: 'short'}).replace(/\.$/, ''),
+                class: 'small'
+            }).appendTo($button);
+            $('<span>', {
+                text: date.toLocaleDateString(locale, {day: 'numeric'}),
+                class: 'fw-semibold'
+            }).appendTo($button);
+            date.setDate(date.getDate() + 1);
+        }
+    }
+
+    function getCompactAgendaItems(appointments, dateString) {
         const items = [];
         (appointments || []).forEach(appointment => {
             const displayDate = appointment.extras?.displayDates?.find(item => item.date === dateString);
@@ -12518,7 +12601,7 @@
         });
     }
 
-    function getMonthCompactHolidays(holidays, dateString) {
+    function getCompactAgendaHolidays(holidays, dateString) {
         return (holidays || []).filter(holiday => {
             const startDate = $.bsCalendar.utils.parseDateInput(holiday.startDate);
             const endDate = $.bsCalendar.utils.parseDateInput(holiday.endDate || holiday.startDate);
@@ -12531,11 +12614,28 @@
         });
     }
 
-    function updateMonthCompactSelection($wrapper) {
+    function updateCompactSelection($wrapper) {
         const data = getBsCalendarData($wrapper);
         const settings = data.settings;
         const selectedDate = new Date(data.date);
         const selectedDateString = $.bsCalendar.utils.formatDateToDateString(selectedDate);
+
+        const todayString = $.bsCalendar.utils.formatDateToDateString(new Date());
+        $wrapper.find('[data-week-compact-strip] [data-compact-date]').each(function () {
+            const $button = $(this);
+            const date = $button.attr('data-compact-date');
+            const selected = date === selectedDateString;
+            const today = date === todayString;
+            $button.attr('aria-pressed', String(selected))
+                .attr('aria-current', today ? 'date' : null)
+                .toggleClass('hover-bg-body-secondary', !selected)
+                .css({
+                    backgroundColor: selected ? data.mainColor.backgroundColor : '',
+                    backgroundImage: selected ? data.mainColor.backgroundImage : '',
+                    color: selected ? data.mainColor.color : 'var(--bs-body-color)',
+                    boxShadow: today && !selected ? `inset 0 0 0 2px ${data.mainColor.backgroundColor}` : ''
+                });
+        });
 
         $wrapper.find('[data-month-compact-date]').each(function () {
             const button = $(this);
@@ -12578,28 +12678,29 @@
         }));
     }
 
-    function renderMonthCompactAgenda($wrapper, appointments) {
+    function renderCompactAgenda($wrapper, appointments) {
         const data = getBsCalendarData($wrapper);
         const settings = data.settings;
+        const view = data.view;
         const selectedDateString = $.bsCalendar.utils.formatDateToDateString(data.date);
         const $holidayList = getViewContainer($wrapper).find('[data-month-compact-holiday-list]').empty();
         const $appointmentList = getViewContainer($wrapper).find('[data-month-compact-appointment-list]').empty();
-        const holidays = getMonthCompactHolidays(data.holidays, selectedDateString);
-        const items = getMonthCompactItems(appointments || data.appointments, selectedDateString);
+        const holidays = getCompactAgendaHolidays(data.holidays, selectedDateString);
+        const items = getCompactAgendaItems(appointments || data.appointments, selectedDateString);
 
         holidays.forEach(holiday => {
             const holidayRow = $('<div>', {
                 class: 'list-group-item list-group-item-warning d-flex align-items-center gap-2 px-2 py-2',
                 'data-role': 'holiday'
             }).appendTo($holidayList);
-            $(settings.formatter.holiday(holiday, 'monthCompact')).appendTo(holidayRow);
+            $(settings.formatter.holiday(holiday, view)).appendTo(holidayRow);
         });
 
         items.forEach(item => {
             const returnData = getAppointmentForReturn(item.appointment);
             const colors = returnData.extras.colors || $.bsCalendar.utils.getColors(item.appointment.color, settings.mainColor);
             const compactExtras = $.extend(true, {}, returnData.extras, {
-                monthCompact: {
+                [view]: {
                     date: selectedDateString,
                     displayDate: item.displayDate
                 }
@@ -12611,7 +12712,7 @@
                     borderLeft: `4px solid ${colors.backgroundColor}`,
                     cursor: 'pointer'
                 },
-                html: settings.formatter.monthCompact(returnData.appointment, compactExtras)
+                html: settings.formatter[view](returnData.appointment, compactExtras)
             }).appendTo($appointmentList);
             appointmentRow.data('appointment', item.appointment);
         });
@@ -12631,7 +12732,7 @@
         }
     }
 
-    function drawAppointmentsForMonthCompact($wrapper, appointments) {
+    function drawAppointmentsForCompactView($wrapper, appointments) {
         const data = getBsCalendarData($wrapper);
         const $viewContainer = getViewContainer($wrapper);
         const counts = new Map();
@@ -12664,8 +12765,8 @@
             });
         });
 
-        updateMonthCompactSelection($wrapper);
-        renderMonthCompactAgenda($wrapper, appointments);
+        updateCompactSelection($wrapper);
+        renderCompactAgenda($wrapper, appointments);
     }
 
     /**
@@ -12863,6 +12964,7 @@
                         type: 'button',
                         class: 'btn d-flex align-items-center justify-content-center w-100 h-100 border-0 bg-transparent p-0 rounded-circle',
                         'data-month-compact-date': dateString,
+                        'data-compact-date': dateString,
                         'aria-label': currentDate.toLocaleDateString(settings.locale, {
                             weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
                         }),
