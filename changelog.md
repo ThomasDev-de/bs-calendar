@@ -71,7 +71,7 @@
 
 ### dev-main
 
-_No unreleased changes._
+- Fixed holiday tooltips jumping when selecting a day in `weekCompact` and staying visible after the pointer leaves the day button.
 
 ### Version 3.2.0
 

@@ -7644,6 +7644,18 @@
                     buildByView($wrapper, viewBefore !== targetView);
                 }
             })
+            .off('mouseleave' + namespace, '[data-week-compact-strip] [data-bs-calendar-tooltip]')
+            .on('mouseleave' + namespace, '[data-week-compact-strip] [data-bs-calendar-tooltip]', function () {
+                if (this.matches(':focus-visible')) {
+                    return;
+                }
+
+                if (window.bootstrap?.Tooltip) {
+                    window.bootstrap.Tooltip.getInstance(this)?.hide();
+                } else {
+                    $(this).tooltip('hide');
+                }
+            })
             .off('click' + namespace, '[data-compact-date]')
             .on('click' + namespace, '[data-compact-date]', function (e) {
                 e.preventDefault();
@@ -11927,7 +11939,12 @@
                         initBootstrapTooltip(tooltipTarget, {
                             title: holiday.title,
                             container: $wrapper,
-                            customClass: 'wc-calendar-tooltip'
+                            customClass: 'wc-calendar-tooltip',
+                            popperConfig: view === 'weekCompact' ? config => ({
+                                ...config,
+                                // Selecting a day can resize the calendar below the tooltip.
+                                modifiers: [...config.modifiers, {name: 'computeStyles', options: {adaptive: false}}]
+                            }) : null
                         });
                     }
                 }
